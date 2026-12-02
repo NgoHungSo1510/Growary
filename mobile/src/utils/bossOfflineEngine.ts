@@ -1,5 +1,11 @@
-import { BossAttackResultDTO, MiniGameType, BossStatus } from '../../../shared/types/boss';
 import {
+    BossAttackResultDTO,
+    BossCollectionWithProgress,
+    MiniGameType,
+    BossStatus,
+} from '../../../shared/types/boss';
+import {
+    getCachedSnapshot,
     setCachedSnapshot,
     SNAPSHOT_KEYS,
 } from '../services/offlineSnapshotStore';
@@ -45,7 +51,56 @@ export interface OfflineBossAttackResult<
 }
 
 /**
+ * Updates cached boss collections when an offline boss attack defeats one or more bosses.
+ * @param defeatedBossIds - Set of boss IDs whose HP reached 0 or below
+ */
+async function syncUnlockedBossesInCollectionCache(defeatedBossIds: Set<string>): Promise<void> {
+    if (defeatedBossIds.size === 0) return;
+    const cachedCollections = await getCachedSnapshot<BossCollectionWithProgress[]>(
+        SNAPSHOT_KEYS.BOSS_COLLECTIONS
+    );
+    if (!Array.isArray(cachedCollections) || cachedCollections.length === 0) return;
+
+    let anyUpdated = false;
+    const nextCollections = cachedCollections.map((item) => {
+        let collectionChanged = false;
+        const nextBosses = item.bosses.map((boss) => {
+            if (defeatedBossIds.has(String(boss._id)) && !boss.isUnlocked) {
+                collectionChanged = true;
+                return { ...boss, isUnlocked: true };
+            }
+            return boss;
+        });
+
+        if (!collectionChanged) return item;
+
+        anyUpdated = true;
+        const unlockedCount = nextBosses.filter((b) => b.isUnlocked).length;
+        const totalCount = item.userProgress.totalCount || nextBosses.length;
+        const isCompleted = totalCount > 0 && unlockedCount >= totalCount;
+
+        return {
+            ...item,
+            bosses: nextBosses,
+            userProgress: {
+                ...item.userProgress,
+                unlockedCount,
+                totalCount,
+                isCompleted,
+            },
+        };
+    });
+
+    if (anyUpdated) {
+        await setCachedSnapshot(SNAPSHOT_KEYS.BOSS_COLLECTIONS, nextCollections);
+    }
+}
+
+/**
  * Executes optimistic boss battle offline with damage overflow to sibling boss (A2 / RV-05 / AUD-06).
+ * Also updates `SNAPSHOT_KEYS.BOSS_COLLECTIONS` immediately when any attacked boss reaches 0 HP.
+ * @param params - Attack parameters including current bosses, records, target boss, and minigame outcome
+ * @returns Updated bosses, updated records, and optimistic attack result DTO
  */
 export async function executeOfflineBossAttack<
     TBoss extends OfflineBossTarget,
@@ -158,6 +213,15 @@ export async function executeOfflineBossAttack<
         activeBosses: nextBosses,
         userRecords: nextRecords,
     });
+
+    const defeatedBossIds = new Set<string>();
+    if (bossA.currentHp <= 0) {
+        defeatedBossIds.add(String(bossA._id));
+    }
+    if (bossB && bossB.currentHp <= 0) {
+        defeatedBossIds.add(String(bossB._id));
+    }
+    await syncUnlockedBossesInCollectionCache(defeatedBossIds);
 
     // Enqueue offline action
     await enqueueOfflineAction({

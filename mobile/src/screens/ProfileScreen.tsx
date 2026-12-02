@@ -19,7 +19,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import { useAuth } from '../context/AuthContext';
-import { useUnreadNotifications } from '../hooks';
+import { useUnreadNotifications, useBossCollections } from '../hooks';
 import { apiService } from '../services/api';
 import { COLORS, FONT_SIZES, SHADOWS } from '../theme';
 import { VipMiniCard } from '../components/VipMiniCard';
@@ -34,11 +34,17 @@ const { width, height } = Dimensions.get('window');
 export default function ProfileScreen({ route }: any) {
     const { user, refreshUser, logout } = useAuth();
     const { unreadCount, refreshUnreadCount } = useUnreadNotifications();
+    const {
+        collections,
+        totalUnlocked,
+        totalBosses,
+        refresh: refreshBossCollections,
+    } = useBossCollections();
     const navigation = useNavigation<any>();
     const [isUploading, setIsUploading] = useState(false);
     const [showNotifModal, setShowNotifModal] = useState(false);
     const [vipResponse, setVipResponse] = useState<VipStatusResponse | null>(null);
-    const [bossStats, setBossStats] = useState<{ unlocked: number; total: number } | null>(null);
+    const hasBossCollections = collections.length > 0 || totalBosses > 0;
     const level = user?.level || 1;
     const levelTitle =
         level >= 10 ? 'Master' : level >= 5 ? 'Adventurer' : 'Beginner';
@@ -53,28 +59,12 @@ export default function ProfileScreen({ route }: any) {
                 })
                 .catch(console.error);
             void refreshUnreadCount();
-
-            apiService.getMyBossCollections()
-                .then((data: { collections?: Array<{ userProgress?: { unlockedCount?: number; totalCount?: number } }> }) => {
-                    if (!isActive) return;
-                    if (data?.collections && Array.isArray(data.collections)) {
-                        const unlocked = data.collections.reduce(
-                            (sum, c) => sum + (c.userProgress?.unlockedCount || 0),
-                            0
-                        );
-                        const total = data.collections.reduce(
-                            (sum, c) => sum + (c.userProgress?.totalCount || 0),
-                            0
-                        );
-                        setBossStats({ unlocked, total });
-                    }
-                })
-                .catch(() => undefined);
+            void refreshBossCollections(true);
 
             return () => {
                 isActive = false;
             };
-        }, [])
+        }, [refreshUnreadCount, refreshBossCollections])
     );
 
     const handleLogout = () => {
@@ -219,17 +209,17 @@ export default function ProfileScreen({ route }: any) {
                             <View>
                                 <Text style={styles.tileTitle}>Bộ sưu tập Boss</Text>
                                 <Text style={styles.tileSubtitle}>
-                                    {bossStats
-                                        ? `Đã đoạt được: ${bossStats.unlocked} / ${bossStats.total} nhân vật`
+                                    {hasBossCollections
+                                        ? `Đã đoạt được: ${totalUnlocked} / ${totalBosses} nhân vật`
                                         : 'Các bộ sưu tập nhân vật'}
                                 </Text>
                             </View>
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            {bossStats && (
+                            {hasBossCollections && (
                                 <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: '#FDE68A' }}>
                                     <Text style={{ fontSize: 12, fontWeight: '700', color: '#B45309' }}>
-                                        🏆 {bossStats.unlocked}
+                                        🏆 {totalUnlocked}
                                     </Text>
                                 </View>
                             )}

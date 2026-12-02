@@ -186,10 +186,12 @@ export function clearMemorySnapshotCache(): void {
 }
 
 /**
- * Clears all persisted offline snapshots from both L1 memory and L2 AsyncStorage (e.g. on logout).
+ * Clears all persisted offline snapshots (including `SNAPSHOT_KEYS.BOSS_COLLECTIONS`)
+ * from both L1 memory and L2 AsyncStorage (e.g. on logout, token invalidation, or account switch).
  */
 export async function clearAllOfflineSnapshots(): Promise<void> {
     clearMemorySnapshotCache();
+    pendingCurrencyDeltas.clear();
     await Promise.all(
         Object.values(SNAPSHOT_KEYS).map((key) =>
             AsyncStorage.removeItem(key).catch(() => undefined)

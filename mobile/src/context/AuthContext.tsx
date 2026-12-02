@@ -48,6 +48,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return () => subscription.remove();
     }, []);
 
+    const clearAuthSession = async () => {
+        await Promise.all([
+            SecureStore.deleteItemAsync('authToken'),
+            AsyncStorage.removeItem('cachedUserProfile'),
+            clearAllOfflineSnapshots(),
+        ]);
+        resetUnreadNotificationsStore();
+        setActiveSyncUserId(null);
+        setUser(null);
+    };
+
     const syncSessionInBackground = async () => {
         try {
             const { user: remoteUser } = await apiService.sessionHeartbeat();
@@ -64,10 +75,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         } catch (error: unknown) {
             const err = error as { response?: { status?: number; data?: { code?: string } } };
             if (err.response?.status === 401 && err.response?.data?.code === 'TOKEN_INVALID') {
-                await SecureStore.deleteItemAsync('authToken');
-                await AsyncStorage.removeItem('cachedUserProfile');
-                setActiveSyncUserId(null);
-                setUser(null);
+                await clearAuthSession();
             }
         }
     };
@@ -78,13 +86,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
         const lastActiveRaw = await AsyncStorage.getItem(LAST_ACTIVE_KEY);
         if (lastActiveRaw && Date.now() - Number(lastActiveRaw) > CLIENT_IDLE_LIMIT_MS) {
-            await SecureStore.deleteItemAsync('authToken');
-            await AsyncStorage.removeItem('cachedUserProfile');
+            await clearAuthSession();
             await AsyncStorage.removeItem(LAST_ACTIVE_KEY);
             await AsyncStorage.setItem(SESSION_EXPIRED_REASON_KEY, 'idle_48h');
             setSessionExpiredNotice('Phiên đã tạm khóa sau 48 giờ không mở ứng dụng. Vui lòng nhập mật khẩu để tiếp tục.');
-            setActiveSyncUserId(null);
-            setUser(null);
             return;
         }
 
@@ -113,13 +118,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             }
 
             if (lastActiveRaw && Date.now() - Number(lastActiveRaw) > CLIENT_IDLE_LIMIT_MS) {
-                await SecureStore.deleteItemAsync('authToken');
-                await AsyncStorage.removeItem('cachedUserProfile');
+                await clearAuthSession();
                 await AsyncStorage.removeItem(LAST_ACTIVE_KEY);
                 await AsyncStorage.setItem(SESSION_EXPIRED_REASON_KEY, 'idle_48h');
                 setSessionExpiredNotice('Phiên đã tạm khóa sau 48 giờ không mở ứng dụng. Vui lòng nhập mật khẩu để tiếp tục.');
-                setActiveSyncUserId(null);
-                setUser(null);
                 setIsLoading(false);
                 return;
             }
@@ -148,6 +150,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const login = async (email: string, password: string) => {
         const normalizedEmail = email.trim().toLowerCase();
         const { user: loggedInUser } = await apiService.login(normalizedEmail, password);
+        await clearAllOfflineSnapshots();
+        resetUnreadNotificationsStore();
         setActiveSyncUserId(loggedInUser._id || loggedInUser.id || null);
         setUser(loggedInUser);
         setRememberedEmail(loggedInUser.email || normalizedEmail);
@@ -164,6 +168,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const register = async (username: string, email: string, password: string) => {
         const normalizedEmail = email.trim().toLowerCase();
         const { user: registeredUser } = await apiService.register(username, normalizedEmail, password);
+        await clearAllOfflineSnapshots();
+        resetUnreadNotificationsStore();
         setActiveSyncUserId(registeredUser._id || registeredUser.id || null);
         setUser(registeredUser);
         setRememberedEmail(registeredUser.email || normalizedEmail);

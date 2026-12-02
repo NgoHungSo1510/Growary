@@ -77,6 +77,14 @@ export async function setEventCache<T>(key: string, data: T): Promise<void> {
 }
 
 /**
+ * Xóa một khóa cache sự kiện cụ thể khỏi cả L1 memory và AsyncStorage.
+ * @param key - Khóa cache cần xóa
+ */
+export async function removeEventCache(key: string): Promise<void> {
+    await clearEventCache(key);
+}
+
+/**
  * Xóa một khóa cache cụ thể hoặc toàn bộ cache sự kiện (ví dụ sau khi đánh Boss hoặc logout).
  * @param key - Khóa cần xóa (nếu để trống sẽ xóa sạch toàn bộ prefix '@growary:event_cache:')
  */

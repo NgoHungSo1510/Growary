@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { DailyPlan, GrantedRewards } from '../types';
 import type {
     AccountNotificationItem,
+    BossCollectionWithProgress,
     EquipAvatarFramePayload,
     PassTrackType,
     SeasonPassActionResponse,
@@ -381,13 +382,15 @@ class ApiService {
     }
 
     // ============ BOSS COLLECTIONS ============
-    async getMyBossCollections() {
-        const response = await this.api.get('/events/boss/collections');
+    async getMyBossCollections(): Promise<{ collections: BossCollectionWithProgress[] }> {
+        const response = await this.api.get<{ collections: BossCollectionWithProgress[] }>('/events/boss/collections');
         return response.data;
     }
 
-    async claimCollectionReward(collectionId: string) {
-        const response = await this.api.post(`/events/boss/collections/${collectionId}/claim`);
+    async claimCollectionReward(collectionId: string): Promise<{ success: boolean; ticketsGranted: number }> {
+        const response = await this.api.post<{ success: boolean; ticketsGranted: number }>(
+            `/events/boss/collections/${collectionId}/claim`
+        );
         return response.data;
     }
 

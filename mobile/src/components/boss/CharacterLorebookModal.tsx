@@ -1,19 +1,19 @@
 import React from 'react';
-import {
-    View,
-    Text,
-    StyleSheet,
-    Modal,
-    TouchableOpacity,
-    Image,
-    ScrollView,
-    Dimensions,
-} from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, Image, ScrollView, Dimensions } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { COLORS, SHADOWS } from '../../theme';
-import { CollectionCharacterItem } from '../../../../shared/types/boss';
+import { LinearGradient } from 'expo-linear-gradient';
+import { COLORS, SHADOWS, SPACING } from '../../theme';
+import type { CollectionCharacterItem } from '@shared';
 
 const { width, height } = Dimensions.get('window');
+type MaterialIconName = React.ComponentProps<typeof MaterialIcons>['name'];
+
+function resolveFallbackIcon(icon?: string): MaterialIconName {
+    if (icon && !icon.startsWith('#') && Object.prototype.hasOwnProperty.call(MaterialIcons.glyphMap, icon)) {
+        return icon as MaterialIconName; // Verified key in MaterialIcons.glyphMap
+    }
+    return 'pets';
+}
 
 export interface CharacterLorebookModalProps {
     visible: boolean;
@@ -31,93 +31,81 @@ export const CharacterLorebookModal: React.FC<CharacterLorebookModalProps> = Rea
             <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
                 <View style={styles.overlay}>
                     <View style={styles.card}>
-                        {/* Header Controls */}
-                        <View style={styles.topBar}>
-                            <View style={styles.badgesRow}>
-                                <View style={[styles.pillBadge, { backgroundColor: `${themeColor}22`, borderColor: `${themeColor}66` }]}>
-                                    <Text style={[styles.pillBadgeText, { color: themeColor }]}>
-                                        {character.isLimited ? 'LIMITED' : 'CHÍNH TRUYỆN'}
-                                    </Text>
-                                </View>
-                                {character.collectionTitle && (
-                                    <View style={styles.collectionPill}>
-                                        <Text style={styles.collectionPillText} numberOfLines={1}>
-                                            {character.collectionTitle}
-                                        </Text>
-                                    </View>
-                                )}
-                            </View>
-
-                            <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
-                                <MaterialIcons name="close" size={22} color={COLORS.clayText} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollBody}>
-                            {/* Large Artwork Frame */}
-                            <View style={[styles.artworkFrame, { borderColor: themeColor }]}>
+                        <LinearGradient colors={['#1e293b', '#0f172a']} style={styles.heroHeader}>
+                            <View style={styles.artworkFrame}>
                                 {character.avatarImageUrl ? (
                                     <Image source={{ uri: character.avatarImageUrl }} style={styles.artworkImg} />
                                 ) : (
                                     <View style={[styles.fallbackArt, { backgroundColor: character.colorBg || '#334155' }]}>
-                                        <MaterialIcons
-                                            name={(character.colorIcon as any) || 'pets'}
-                                            size={72}
-                                            color="#FFF"
-                                        />
+                                        <MaterialIcons name={resolveFallbackIcon(character.colorIcon)} size={84} color="#FFF" />
                                     </View>
                                 )}
-                                <View style={styles.artOverlayGradient} />
+                                <View style={styles.heroGlow} />
                             </View>
 
-                            {/* Titles */}
-                            <Text style={styles.charTitle}>{character.title}</Text>
-                            <Text style={[styles.loreTitle, { color: themeColor }]}>
-                                {character.loreTitle || 'Huyền Thoại Bí Ẩn'}
-                            </Text>
-
-                            {/* Quote Box (secretDescription or short description) */}
-                            {(character.secretDescription || character.description) && (
-                                <View style={styles.quoteBox}>
-                                    <MaterialIcons name="format-quote" size={24} color={themeColor} style={styles.quoteIcon} />
-                                    <Text style={styles.quoteText}>
-                                        "{character.secretDescription || character.description}"
-                                    </Text>
+                            <View style={styles.topOverlayBar}>
+                                <View style={styles.badgesRow}>
+                                    <View style={[styles.pillBadge, character.isLimited ? styles.limitedBadge : styles.storyBadge]}>
+                                        <Text style={styles.pillBadgeText}>{character.isLimited ? 'LIMITED' : 'STORY'}</Text>
+                                    </View>
+                                    {character.collectionTitle && (
+                                        <View style={styles.collectionPill}>
+                                            <MaterialIcons name="collections-bookmark" size={12} color="#fbbf24" />
+                                            <Text style={styles.collectionPillText} numberOfLines={1}>
+                                                {character.collectionTitle}
+                                            </Text>
+                                        </View>
+                                    )}
                                 </View>
-                            )}
 
-                            {/* Lore Story Content */}
-                            <View style={styles.storySection}>
-                                <View style={styles.storyHeader}>
-                                    <MaterialIcons name="auto-stories" size={18} color={COLORS.clayText} />
-                                    <Text style={styles.storyHeading}>Tiểu Sử & Biên Niên Sử</Text>
-                                </View>
-                                <Text style={styles.storyContent}>
-                                    {character.loreContent ||
-                                        character.description ||
-                                        'Câu chuyện về nhân vật này đang được ghi chép vào biên niên sử Growary...'}
-                                </Text>
+                                <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.75}>
+                                    <MaterialIcons name="close" size={20} color="#FFF" />
+                                </TouchableOpacity>
                             </View>
 
-                            {/* Week Info Footer */}
-                            {character.weekActivatedAt && (
-                                <View style={styles.dateRow}>
-                                    <MaterialIcons name="event" size={14} color="rgba(93, 64, 55, 0.6)" />
-                                    <Text style={styles.dateText}>
-                                        Sự kiện ra mắt: {new Date(character.weekActivatedAt).toLocaleDateString('vi-VN')}
+                            <View style={styles.heroTitleBand}>
+                                <Text style={styles.charTitle}>{character.title}</Text>
+                                <Text style={styles.loreTitle}>~ {character.loreTitle || 'Huyền Thoại Bí Ẩn'} ~</Text>
+                            </View>
+                        </LinearGradient>
+
+                        <View style={styles.bodyWrapper}>
+                            <ScrollView style={styles.scrollArea} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollBody}>
+                                {(character.secretDescription || character.description) && (
+                                    <View style={styles.quoteBox}>
+                                        <MaterialIcons name="format-quote" size={22} color={themeColor} style={styles.quoteIcon} />
+                                        <Text style={styles.quoteText}>
+                                            "{character.secretDescription || character.description}"
+                                        </Text>
+                                    </View>
+                                )}
+
+                                <View style={styles.storySection}>
+                                    <View style={styles.storyHeader}>
+                                        <MaterialIcons name="auto-stories" size={18} color={COLORS.clayText} />
+                                        <Text style={styles.storyHeading}>Tiểu Sử & Biên Niên Sử</Text>
+                                    </View>
+                                    <Text style={styles.storyContent}>
+                                        {character.loreContent ||
+                                            character.description ||
+                                            'Câu chuyện về nhân vật này đang được ghi chép vào biên niên sử Growary...'}
                                     </Text>
                                 </View>
-                            )}
-                        </ScrollView>
 
-                        {/* Bottom Dismiss Button */}
-                        <TouchableOpacity
-                            style={[styles.confirmBtn, { backgroundColor: themeColor }]}
-                            onPress={onClose}
-                            activeOpacity={0.85}
-                        >
-                            <Text style={styles.confirmBtnText}>Khép Lại Sổ</Text>
-                        </TouchableOpacity>
+                                {character.weekActivatedAt && (
+                                    <View style={styles.dateRow}>
+                                        <MaterialIcons name="event" size={14} color="rgba(93, 64, 55, 0.6)" />
+                                        <Text style={styles.dateText}>
+                                            Sự kiện ra mắt: {new Date(character.weekActivatedAt).toLocaleDateString('vi-VN')}
+                                        </Text>
+                                    </View>
+                                )}
+                            </ScrollView>
+
+                            <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: themeColor }]} onPress={onClose} activeOpacity={0.85}>
+                                <Text style={styles.confirmBtnText}>Khép Lại Sổ</Text>
+                            </TouchableOpacity>
+                        </View>
                     </View>
                 </View>
             </Modal>
@@ -126,179 +114,90 @@ export const CharacterLorebookModal: React.FC<CharacterLorebookModalProps> = Rea
 );
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.72)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 20,
-    },
+    overlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.82)', justifyContent: 'center', alignItems: 'center', padding: SPACING.xl },
     card: {
         width: Math.min(width * 0.92, 380),
         maxHeight: height * 0.86,
         backgroundColor: COLORS.warmBg,
-        borderRadius: 26,
-        padding: 18,
+        borderRadius: 24,
+        overflow: 'hidden',
+        borderWidth: 1.5,
+        borderColor: 'rgba(255, 255, 255, 0.18)',
         ...SHADOWS.clay,
-        borderWidth: 2,
-        borderColor: 'rgba(93, 64, 55, 0.12)',
     },
-    topBar: {
+    heroHeader: { position: 'relative' },
+    artworkFrame: { width: '100%', height: 200, backgroundColor: '#0f172a', position: 'relative', overflow: 'hidden' },
+    artworkImg: { width: '100%', height: '100%', resizeMode: 'cover', zIndex: 2 },
+    fallbackArt: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+    heroGlow: { position: 'absolute', bottom: -24, left: 0, right: 0, height: 70, backgroundColor: 'rgba(255, 255, 255, 0.16)', zIndex: 1 },
+    topOverlayBar: {
+        position: 'absolute',
+        top: 12,
+        left: 14,
+        right: 14,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: 12,
+        zIndex: 10,
     },
-    badgesRow: {
+    badgesRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, marginRight: 8 },
+    pillBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+    limitedBadge: { backgroundColor: '#ef4444' },
+    storyBadge: { backgroundColor: '#8b5cf6' },
+    pillBadgeText: { fontSize: 10, fontWeight: 'bold', color: '#FFF', letterSpacing: 0.4 },
+    collectionPill: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
-        flex: 1,
-    },
-    pillBadge: {
-        paddingHorizontal: 8,
-        paddingVertical: 3,
+        gap: 4,
+        backgroundColor: 'rgba(15, 23, 42, 0.78)',
+        paddingHorizontal: 9,
+        paddingVertical: 4,
         borderRadius: 10,
         borderWidth: 1,
+        borderColor: 'rgba(251, 191, 36, 0.5)',
+        maxWidth: 170,
     },
-    pillBadgeText: {
-        fontSize: 10,
-        fontWeight: 'bold',
-        letterSpacing: 0.5,
-    },
-    collectionPill: {
-        backgroundColor: 'rgba(93, 64, 55, 0.08)',
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 10,
-        maxWidth: 150,
-    },
-    collectionPillText: {
-        fontSize: 11,
-        fontWeight: '600',
-        color: COLORS.clayText,
-    },
+    collectionPillText: { fontSize: 11, fontWeight: 'bold', color: '#fbbf24' },
     closeBtn: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        backgroundColor: COLORS.clayCard,
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: 'rgba(15, 23, 42, 0.72)',
         alignItems: 'center',
         justifyContent: 'center',
-        ...SHADOWS.clayLight,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.25)',
     },
-    scrollBody: {
-        paddingBottom: 16,
+    heroTitleBand: {
+        paddingHorizontal: SPACING.lg,
+        paddingVertical: SPACING.md,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(255, 255, 255, 0.1)',
         alignItems: 'center',
     },
-    artworkFrame: {
-        width: '100%',
-        height: 200,
-        borderRadius: 20,
-        overflow: 'hidden',
-        borderWidth: 2.5,
-        position: 'relative',
-        marginBottom: 14,
-        backgroundColor: '#1E293B',
-    },
-    artworkImg: {
-        width: '100%',
-        height: '100%',
-        resizeMode: 'cover',
-    },
-    fallbackArt: {
-        width: '100%',
-        height: '100%',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    artOverlayGradient: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(0, 0, 0, 0.15)',
-    },
-    charTitle: {
-        fontSize: 22,
-        fontWeight: 'bold',
-        color: COLORS.clayText,
-        textAlign: 'center',
-    },
-    loreTitle: {
-        fontSize: 13,
-        fontWeight: '700',
-        letterSpacing: 0.8,
-        textTransform: 'uppercase',
-        marginTop: 2,
-        marginBottom: 12,
-        textAlign: 'center',
-    },
+    charTitle: { fontSize: 22, fontWeight: '900', color: '#f8fafc', textAlign: 'center' },
+    loreTitle: { fontSize: 13, fontWeight: 'bold', color: '#cbd5e1', fontStyle: 'italic', marginTop: 4, textAlign: 'center' },
+    bodyWrapper: { padding: SPACING.lg },
+    scrollArea: { maxHeight: height * 0.34 },
+    scrollBody: { paddingBottom: SPACING.sm },
     quoteBox: {
         width: '100%',
         backgroundColor: COLORS.clayCard,
         borderRadius: 14,
-        padding: 12,
-        marginBottom: 14,
+        padding: SPACING.md,
+        marginBottom: SPACING.md,
         borderLeftWidth: 3.5,
         borderLeftColor: COLORS.clayAccent2,
         ...SHADOWS.clayLight,
     },
-    quoteIcon: {
-        marginBottom: -6,
-        opacity: 0.8,
-    },
-    quoteText: {
-        fontSize: 12.5,
-        fontStyle: 'italic',
-        color: 'rgba(93, 64, 55, 0.85)',
-        lineHeight: 18,
-    },
-    storySection: {
-        width: '100%',
-        backgroundColor: COLORS.clayCard,
-        borderRadius: 16,
-        padding: 14,
-        marginBottom: 12,
-        ...SHADOWS.clayLight,
-    },
-    storyHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        marginBottom: 8,
-    },
-    storyHeading: {
-        fontSize: 13,
-        fontWeight: 'bold',
-        color: COLORS.clayText,
-    },
-    storyContent: {
-        fontSize: 12.5,
-        color: 'rgba(93, 64, 55, 0.8)',
-        lineHeight: 19,
-    },
-    dateRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        marginTop: 4,
-    },
-    dateText: {
-        fontSize: 11,
-        color: 'rgba(93, 64, 55, 0.6)',
-        fontWeight: '500',
-    },
-    confirmBtn: {
-        width: '100%',
-        paddingVertical: 12,
-        borderRadius: 16,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginTop: 8,
-        ...SHADOWS.clayLight,
-    },
-    confirmBtnText: {
-        fontSize: 14,
-        fontWeight: 'bold',
-        color: '#FFF',
-    },
+    quoteIcon: { marginBottom: -4, opacity: 0.85 },
+    quoteText: { fontSize: 12.5, fontStyle: 'italic', color: 'rgba(93, 64, 55, 0.85)', lineHeight: 18 },
+    storySection: { width: '100%', backgroundColor: COLORS.clayCard, borderRadius: 16, padding: 14, marginBottom: SPACING.md, ...SHADOWS.clayLight },
+    storyHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: SPACING.sm },
+    storyHeading: { fontSize: 13, fontWeight: 'bold', color: COLORS.clayText },
+    storyContent: { fontSize: 12.5, color: 'rgba(93, 64, 55, 0.85)', lineHeight: 19 },
+    dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: SPACING.xs },
+    dateText: { fontSize: 11, color: 'rgba(93, 64, 55, 0.6)', fontWeight: '500' },
+    confirmBtn: { width: '100%', paddingVertical: 13, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: SPACING.sm, ...SHADOWS.clayLight },
+    confirmBtnText: { fontSize: 14, fontWeight: 'bold', color: '#FFF' },
 });
-

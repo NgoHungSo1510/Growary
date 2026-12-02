@@ -2,6 +2,7 @@ export * from './useApi';
 export * from './useDebounce';
 export * from './useDailyPlan';
 export * from './useBossEvent';
+export * from './useBossCollections';
 export * from './useShop';
 export * from './useGacha';
 export * from './useShopEvent';
