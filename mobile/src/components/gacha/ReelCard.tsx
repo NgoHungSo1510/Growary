@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GachaItem, GachaItemRarity } from '@shared';
@@ -38,12 +38,36 @@ export const RARITY_THEMES: Record<
     },
 };
 
+function resolveItemImage(item: GachaItem): string | undefined {
+    if (item.imageUrl) return item.imageUrl;
+    if (item.iconUrl) return item.iconUrl;
+    if (typeof item.mysteryBoxId === 'object' && item.mysteryBoxId?.imageUrl) {
+        return item.mysteryBoxId.imageUrl;
+    }
+    if (typeof item.specialItemId === 'object' && item.specialItemId?.imageUrl) {
+        return item.specialItemId.imageUrl;
+    }
+    if (typeof item.rewardId === 'object' && item.rewardId?.imageUrl) {
+        return item.rewardId.imageUrl;
+    }
+    return undefined;
+}
+
 export const ReelCard: React.FC<{ item: GachaItem }> = React.memo(({ item }) => {
     const rarity = (item.rarity as GachaItemRarity) || 'normal';
     const theme = RARITY_THEMES[rarity] || RARITY_THEMES.normal;
+    const itemType = (item.type as string) || '';
+    const resolvedImage = resolveItemImage(item);
+    const displayAmount = item.value ?? item.rewardAmount ?? item.quantity;
 
     const renderIcon = () => {
-        const itemType = (item.type as string) || '';
+        if (resolvedImage && /^https?:\/\//i.test(resolvedImage)) {
+            return <Image source={{ uri: resolvedImage }} style={styles.itemImage} resizeMode="contain" />;
+        }
+        if (resolvedImage && resolvedImage.trim().length > 0 && !resolvedImage.startsWith('/')) {
+            return <Text style={styles.emojiIcon}>{resolvedImage}</Text>;
+        }
+
         switch (itemType) {
             case 'coins':
                 return <MaterialIcons name="monetization-on" size={30} color="#FFD700" />;
@@ -53,11 +77,42 @@ export const ReelCard: React.FC<{ item: GachaItem }> = React.memo(({ item }) => 
             case 'ticket':
             case 'tickets':
                 return <MaterialCommunityIcons name="ticket-percent" size={30} color="#42A5F5" />;
+            case 'mystery_box':
+                return <MaterialCommunityIcons name="treasure-chest" size={30} color="#F59E0B" />;
+            case 'special_item':
+                return (
+                    <MaterialCommunityIcons
+                        name={item.rewardForm === 'fragment' ? 'puzzle' : 'package-variant-closed'}
+                        size={30}
+                        color={item.rewardForm === 'fragment' ? '#A78BFA' : '#34D399'}
+                    />
+                );
+            case 'item':
             case 'voucher':
                 return <MaterialCommunityIcons name="gift-outline" size={30} color="#AB47BC" />;
             default:
                 return <MaterialCommunityIcons name="diamond-stone" size={30} color="#26A69A" />;
         }
+    };
+
+    const renderAmountLabel = () => {
+        if (itemType === 'mystery_box' || itemType === 'special_item') {
+            const qty = item.quantity ?? item.value ?? 1;
+            const formTag = itemType === 'special_item' && item.rewardForm === 'fragment' ? 'Mảnh ' : '';
+            return (
+                <Text style={[styles.itemAmount, { color: theme.text }]}>
+                    {formTag}x{qty}
+                </Text>
+            );
+        }
+        if (displayAmount) {
+            return (
+                <Text style={[styles.itemAmount, { color: theme.text }]}>
+                    +{displayAmount}
+                </Text>
+            );
+        }
+        return null;
     };
 
     return (
@@ -73,11 +128,7 @@ export const ReelCard: React.FC<{ item: GachaItem }> = React.memo(({ item }) => 
                     {item.name}
                 </Text>
 
-                {item.rewardAmount ? (
-                    <Text style={[styles.itemAmount, { color: theme.text }]}>
-                        +{item.rewardAmount}
-                    </Text>
-                ) : null}
+                {renderAmountLabel()}
             </LinearGradient>
         </View>
     );
@@ -115,6 +166,15 @@ const styles = StyleSheet.create({
         marginVertical: 4,
         alignItems: 'center',
         justifyContent: 'center',
+        height: 34,
+    },
+    itemImage: {
+        width: 32,
+        height: 32,
+        borderRadius: 6,
+    },
+    emojiIcon: {
+        fontSize: 26,
     },
     itemName: {
         fontSize: 11,

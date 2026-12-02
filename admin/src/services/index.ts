@@ -11,4 +11,5 @@ export * from './quizService';
 export * from './seasonPassAdminService';
 export * from './approvalService';
 export * from './notificationService';
+export * from './gachaAdminService';
 

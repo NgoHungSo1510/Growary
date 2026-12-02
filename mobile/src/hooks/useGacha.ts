@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { GachaItem, GachaWeeklyEvent, GachaLeaderboardResponse } from '@shared';
+import { GachaItem, GachaWeeklyEvent, GachaLeaderboardResponse, InventoryItem } from '@shared';
 import { getCachedSnapshot, setCachedSnapshot, SNAPSHOT_KEYS } from '../services/offlineSnapshotStore';
 import { enqueueOfflineAction } from '../services/offlineSyncService';
 import { applyOfflineCurrencyDelta } from '../services/offlineEconomyEngine';
@@ -16,14 +16,28 @@ export interface CountdownState {
     totalMs: number;
 }
 
+export interface GachaSpinResult {
+    success: boolean;
+    wonItem: GachaItem;
+    grantedItemDetails?: unknown;
+    tierUpgraded?: boolean;
+    scoreGained?: number;
+    newStats?: {
+        coins: number;
+        xp: number;
+        gachaTickets: number;
+        gachaTier: number;
+    };
+}
+
 /**
  * Calculates remaining time until Sunday 23:59:59 Vietnam time (UTC+7).
+ * @returns Countdown components and formatted label
  */
-export function getRemainingTimeUntilSundayVN(): { totalMs: number; days: number; hours: number; minutes: number; seconds: number; formatted: string } {
+export function getRemainingTimeUntilSundayVN(): CountdownState {
     const now = new Date();
-    // Offset to UTC+7
     const vnNow = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-    const day = vnNow.getUTCDay(); // 0: Sun, 1: Mon, ..., 6: Sat
+    const day = vnNow.getUTCDay();
     const daysUntilSunday = day === 0 ? 0 : 7 - day;
 
     const sundayEnd = new Date(vnNow);
@@ -39,13 +53,34 @@ export function getRemainingTimeUntilSundayVN(): { totalMs: number; days: number
     const seconds = totalSeconds % 60;
 
     const pad = (n: number) => String(n).padStart(2, '0');
-    const formatted = days > 0
-        ? `${days} ngày ${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
-        : `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+    const formatted =
+        days > 0
+            ? `${days} ngày ${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+            : `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 
     return { totalMs, days, hours, minutes, seconds, formatted };
 }
 
+async function refreshInventoryCache(): Promise<void> {
+    try {
+        const invRes = await apiService.getInventory();
+        const validItems = ((invRes?.inventory || []) as InventoryItem[]).filter(
+            (it) => it.quantity > 0
+        );
+        const prev = await getCachedSnapshot<Record<string, unknown>>(SNAPSHOT_KEYS.INVENTORY);
+        await setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, {
+            ...(prev || {}),
+            inventory: validItems,
+        });
+    } catch {
+        // Ignore background cache refresh errors
+    }
+}
+
+/**
+ * Custom hook managing Gacha wheel items, countdown, leaderboard, and online/offline spin state.
+ * @returns Gacha state and action handlers
+ */
 export function useGacha() {
     const { user, refreshUser } = useAuth();
     const [items, setItems] = useState<GachaItem[]>([]);
@@ -59,12 +94,10 @@ export function useGacha() {
 
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-    // Real-time countdown timer
     useEffect(() => {
         const updateTimer = () => {
             const rem = getRemainingTimeUntilSundayVN();
             setCountdown(rem);
-            // Urgent when remaining time is 1 hour (3600s = 3,600,000ms) or less
             setIsUrgent(rem.totalMs <= 3600 * 1000 && rem.totalMs > 0);
         };
 
@@ -145,13 +178,13 @@ export function useGacha() {
         void fetchGachaData();
     }, [fetchGachaData]);
 
-    const spin = async () => {
+    const spin = async (): Promise<GachaSpinResult | null> => {
         if (spinning) return null;
         try {
             setSpinning(true);
-            let result: any;
+            let result: GachaSpinResult;
             try {
-                result = await apiService.spinGacha();
+                result = (await apiService.spinGacha()) as GachaSpinResult;
             } catch (err: unknown) {
                 if (isNetworkOrServerSleepError(err)) {
                     if ((user?.gachaTickets ?? 0) < 1) {
@@ -164,19 +197,23 @@ export function useGacha() {
                     let rand = Math.random() * totalProb;
                     let selected = items[0];
                     for (const it of items) {
-                        rand -= (it.probability || 1);
+                        rand -= it.probability || 1;
                         if (rand <= 0) {
                             selected = it;
                             break;
                         }
                     }
 
-                    await applyOfflineCurrencyDelta({ ticketsDelta: -1 });
-                    const coinsWon = selected.type === 'coins' ? (selected.rewardAmount || 0) : 0;
-                    const xpWon = selected.type === 'exp' ? (selected.rewardAmount || 0) : 0;
-                    if (coinsWon > 0 || xpWon > 0) {
-                        await applyOfflineCurrencyDelta({ coinsDelta: coinsWon, xpDelta: xpWon });
-                    }
+                    const amount = selected.value ?? selected.rewardAmount ?? selected.quantity ?? 1;
+                    const coinsWon = selected.type === 'coins' ? amount : 0;
+                    const xpWon = selected.type === 'xp' || selected.type === 'exp' ? amount : 0;
+                    const ticketsWon = selected.type === 'tickets' || selected.type === 'ticket' ? amount : 0;
+
+                    await applyOfflineCurrencyDelta({
+                        ticketsDelta: ticketsWon - 1,
+                        coinsDelta: coinsWon,
+                        xpDelta: xpWon,
+                    });
 
                     await enqueueOfflineAction({
                         type: 'GACHA_OFFLINE_SPIN',
@@ -197,7 +234,7 @@ export function useGacha() {
                         newStats: {
                             coins: (user?.coins || 0) + coinsWon,
                             xp: (user?.currentPoints || 0) + xpWon,
-                            gachaTickets: Math.max(0, (user?.gachaTickets || 0) - 1),
+                            gachaTickets: Math.max(0, (user?.gachaTickets || 0) - 1 + ticketsWon),
                             gachaTier: currentTier,
                         },
                     };
@@ -214,10 +251,20 @@ export function useGacha() {
                     void refreshUser();
                 }
             }
-            // Refresh leaderboard to reflect newly earned points
-            apiService.getGachaLeaderboard().then((res) => {
-                if (res) setLeaderboard(res);
-            }).catch(() => {});
+
+            if (
+                result?.wonItem?.type === 'mystery_box' ||
+                result?.wonItem?.type === 'special_item'
+            ) {
+                void refreshInventoryCache();
+            }
+
+            apiService
+                .getGachaLeaderboard()
+                .then((res) => {
+                    if (res) setLeaderboard(res);
+                })
+                .catch(() => {});
 
             return result;
         } catch (error) {

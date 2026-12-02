@@ -130,20 +130,57 @@ export default function GachaEventScreen({ navigation }: any) {
         }
 
         // Celebration payload
-        const payload: any = { coins: 0, gachaTickets: 0, xp: 0, items: [], levelUps: [] };
-        if (wonItem.type === 'coins' && wonItem.rewardAmount) payload.coins = wonItem.rewardAmount;
-        if (wonItem.type === 'exp' && wonItem.rewardAmount) payload.xp = wonItem.rewardAmount;
-        if (wonItem.type === 'ticket' && wonItem.rewardAmount) payload.gachaTickets = wonItem.rewardAmount;
-        if (wonItem.type === 'item' || wonItem.type === 'voucher') {
+        const payload: {
+            coins: number;
+            gachaTickets: number;
+            xp: number;
+            items: string[];
+            levelUps: number[];
+            isTierUnlock: boolean;
+            message: string;
+        } = {
+            coins: 0,
+            gachaTickets: 0,
+            xp: 0,
+            items: [],
+            levelUps: [],
+            isTierUnlock: false,
+            message: '',
+        };
+
+        const amount = wonItem.value ?? wonItem.rewardAmount ?? wonItem.quantity ?? 1;
+        const itemType = wonItem.type as string;
+
+        if (itemType === 'coins') {
+            payload.coins = amount;
+        } else if (itemType === 'xp' || itemType === 'exp') {
+            payload.xp = amount;
+        } else if (itemType === 'tickets' || itemType === 'ticket') {
+            payload.gachaTickets = amount;
+        } else if (itemType === 'item' || itemType === 'voucher') {
             payload.items = [wonItem.name];
+        } else if (itemType === 'mystery_box') {
+            const qty = wonItem.quantity ?? wonItem.value ?? 1;
+            payload.items = [qty > 1 ? `${wonItem.name} x${qty}` : wonItem.name];
+        } else if (itemType === 'special_item') {
+            const qty = wonItem.quantity ?? wonItem.value ?? 1;
+            const hasFragmentPrefix = wonItem.name.toLowerCase().startsWith('mảnh ');
+            const prefix = wonItem.rewardForm === 'fragment' && !hasFragmentPrefix ? 'Mảnh ' : '';
+            payload.items = [`${prefix}${wonItem.name}${qty > 1 ? ` x${qty}` : ''}`];
         }
+
+        const isWarehouseReward = itemType === 'mystery_box' || itemType === 'special_item';
 
         if (tierUpgraded) {
             payload.isTierUnlock = true;
-            payload.message = `Xuất sắc! Bạn đã vượt tháp thành công lên Tầng ${currentTier + 1}!`;
+            payload.message = isWarehouseReward
+                ? `Xuất sắc! Bạn đã lên Tầng ${currentTier + 1} — ${wonItem.name} đã chuyển vào Kho đồ cá nhân!`
+                : `Xuất sắc! Bạn đã vượt tháp thành công lên Tầng ${currentTier + 1}!`;
         } else {
             payload.isTierUnlock = false;
-            payload.message = `Bạn đã nhận được: ${wonItem.name}`;
+            payload.message = isWarehouseReward
+                ? `Bạn đã nhận được: ${wonItem.name}. Đã chuyển vào Kho đồ cá nhân!`
+                : `Bạn đã nhận được: ${wonItem.name}`;
         }
 
         setCelebrationData(payload);
