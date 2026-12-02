@@ -4,6 +4,7 @@ import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
 import { useAuth } from '../context/AuthContext';
+import { useUnreadNotifications } from '../hooks';
 import ClayTabBar from '../components/ClayTabBar';
 
 // Screens
@@ -67,20 +68,24 @@ const AuthNavigator = () => (
 );
 
 // Main App Tabs – ClayTabBar custom
-const TabNavigator = () => (
-    <MainTab.Navigator
-        tabBar={(props) => <ClayTabBar {...props} />}
-        screenOptions={{
-            headerShown: false,
-        }}
-    >
-        <MainTab.Screen name="Home" component={HomeScreen} options={{ title: 'Hôm nay' }} />
-        <MainTab.Screen name="Shop" component={ShopScreen} options={{ title: 'Cửa hàng' }} />
-        <MainTab.Screen name="New" component={NewTaskScreen} options={{ title: 'Thêm mới' }} />
-        <MainTab.Screen name="Event" component={EventScreen} options={{ title: 'Sự kiện' }} />
-        <MainTab.Screen name="Settings" component={ProfileScreen} options={{ title: 'Cài đặt' }} />
-    </MainTab.Navigator>
-);
+const TabNavigator = () => {
+    const { unreadCount } = useUnreadNotifications();
+
+    return (
+        <MainTab.Navigator
+            tabBar={(props) => <ClayTabBar {...props} settingsUnreadCount={unreadCount} />}
+            screenOptions={{
+                headerShown: false,
+            }}
+        >
+            <MainTab.Screen name="Home" component={HomeScreen} options={{ title: 'Hôm nay' }} />
+            <MainTab.Screen name="Shop" component={ShopScreen} options={{ title: 'Cửa hàng' }} />
+            <MainTab.Screen name="New" component={NewTaskScreen} options={{ title: 'Thêm mới' }} />
+            <MainTab.Screen name="Event" component={EventScreen} options={{ title: 'Sự kiện' }} />
+            <MainTab.Screen name="Settings" component={ProfileScreen} options={{ title: 'Cài đặt' }} />
+        </MainTab.Navigator>
+    );
+};
 
 import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';

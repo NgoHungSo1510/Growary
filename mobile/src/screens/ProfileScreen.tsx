@@ -19,6 +19,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import { useAuth } from '../context/AuthContext';
+import { useUnreadNotifications } from '../hooks';
 import { apiService } from '../services/api';
 import { COLORS, FONT_SIZES, SHADOWS } from '../theme';
 import { VipMiniCard } from '../components/VipMiniCard';
@@ -32,6 +33,7 @@ const { width, height } = Dimensions.get('window');
 
 export default function ProfileScreen({ route }: any) {
     const { user, refreshUser, logout } = useAuth();
+    const { unreadCount, refreshUnreadCount } = useUnreadNotifications();
     const navigation = useNavigation<any>();
     const [isUploading, setIsUploading] = useState(false);
     const [showNotifModal, setShowNotifModal] = useState(false);
@@ -50,6 +52,7 @@ export default function ProfileScreen({ route }: any) {
                     if (isActive) setVipResponse(data);
                 })
                 .catch(console.error);
+            void refreshUnreadCount();
 
             apiService.getMyBossCollections()
                 .then((data: { collections?: Array<{ userProgress?: { unlockedCount?: number; totalCount?: number } }> }) => {
@@ -187,6 +190,26 @@ export default function ProfileScreen({ route }: any) {
 
                 {/* --- SETTINGS LIST --- */}
                 <View style={styles.settingsList}>
+                    {/* Reward Mailbox */}
+                    <TouchableOpacity style={styles.clayTile} activeOpacity={0.7} onPress={() => navigation.navigate('Notifications')}>
+                        <View style={styles.tileLeft}>
+                            <View style={[styles.iconBox, { backgroundColor: '#FEF3C7' }]}>
+                                <MaterialIcons name="markunread-mailbox" size={24} color="#D97706" />
+                            </View>
+                            <View>
+                                <Text style={styles.tileTitle}>📬 Hộp thư nhận thưởng</Text>
+                                <Text style={styles.tileSubtitle}>Xem phần thưởng & thông báo hệ thống</Text>
+                            </View>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            {unreadCount > 0 && (
+                                <View style={styles.unreadCountPill}>
+                                    <Text style={styles.unreadCountPillText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+                                </View>
+                            )}
+                            <MaterialIcons name="chevron-right" size={24} color="rgba(93, 64, 55, 0.3)" />
+                        </View>
+                    </TouchableOpacity>
                     {/* Boss Collection Link */}
                     <TouchableOpacity style={styles.clayTile} activeOpacity={0.7} onPress={() => navigation.navigate('BossCollection')}>
                         <View style={styles.tileLeft}>
@@ -349,6 +372,8 @@ const styles = StyleSheet.create({
     },
     tileTitle: { fontSize: 16, fontWeight: 'bold', color: COLORS.clayText },
     tileSubtitle: { fontSize: 12, fontWeight: '500', color: COLORS.clayText, opacity: 0.5, marginTop: 2 },
+    unreadCountPill: { backgroundColor: '#EF4444', borderRadius: 10, minWidth: 22, height: 20, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+    unreadCountPillText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
     toggleSwitch: {
         width: 44, height: 24, backgroundColor: COLORS.clayAccent2, borderRadius: 12,
         padding: 2, justifyContent: 'center', alignItems: 'flex-end', borderWidth: 1, borderColor: 'rgba(0,0,0,0.05)',

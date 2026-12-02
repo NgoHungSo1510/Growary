@@ -25,10 +25,15 @@ const ROUTE_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
 
 const FAB_ROUTE = 'New';
 
-const ClayTabBar: React.FC<BottomTabBarProps> = ({
+interface ClayTabBarProps extends BottomTabBarProps {
+    settingsUnreadCount?: number;
+}
+
+const ClayTabBar: React.FC<ClayTabBarProps> = ({
     state,
     descriptors,
     navigation,
+    settingsUnreadCount = 0,
 }) => {
     const insets = useSafeAreaInsets();
     const { width } = useWindowDimensions();
@@ -67,11 +72,16 @@ const ClayTabBar: React.FC<BottomTabBarProps> = ({
                 accessibilityState={isFocused ? { selected: true } : {}}
                 accessibilityLabel={options.tabBarAccessibilityLabel}
             >
-                <MaterialIcons
-                    name={iconName}
-                    size={28}
-                    color={isFocused ? COLORS.clayAccent2 : 'rgba(93, 64, 55, 0.5)'}
-                />
+                <View style={styles.tabIconWrap}>
+                    <MaterialIcons
+                        name={iconName}
+                        size={28}
+                        color={isFocused ? COLORS.clayAccent2 : 'rgba(93, 64, 55, 0.5)'}
+                    />
+                    {route.name === 'Settings' && settingsUnreadCount > 0 && (
+                        <View style={styles.unreadDot} />
+                    )}
+                </View>
                 <Text
                     style={[
                         styles.tabLabel,
@@ -168,6 +178,20 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         height: 60,
         width: 60,
+    },
+    tabIconWrap: {
+        position: 'relative',
+    },
+    unreadDot: {
+        position: 'absolute',
+        top: 0,
+        right: -2,
+        width: 9,
+        height: 9,
+        borderRadius: 4.5,
+        backgroundColor: '#EF4444',
+        borderWidth: 1.5,
+        borderColor: '#FFF',
     },
     tabLabel: {
         fontSize: FONT_SIZES.caption,

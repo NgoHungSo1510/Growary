@@ -3,6 +3,7 @@ import * as SecureStore from '../utils/storage';
 import Constants from 'expo-constants';
 import { DailyPlan, GrantedRewards } from '../types';
 import type {
+    AccountNotificationItem,
     EquipAvatarFramePayload,
     PassTrackType,
     SeasonPassActionResponse,
@@ -155,18 +156,33 @@ class ApiService {
     }
 
     // ============ NOTIFICATIONS ============
-    async getNotifications(page = 1, limit = 20) {
-        const response = await this.api.get(`/notifications?page=${page}&limit=${limit}`);
+    async getNotifications(
+        page = 1,
+        limit = 20,
+        type?: AccountNotificationItem['type']
+    ): Promise<{ notifications: AccountNotificationItem[]; totalPages: number; currentPage: number }> {
+        const response = await this.api.get<{
+            notifications: AccountNotificationItem[];
+            totalPages: number;
+            currentPage: number;
+        }>('/notifications', {
+            params: { page, limit, ...(type ? { type } : {}) },
+        });
         return response.data;
     }
 
-    async markNotificationAsRead(id: string) {
-        const response = await this.api.patch(`/notifications/${id}/read`);
+    async markNotificationAsRead(id: string): Promise<{ notification: AccountNotificationItem }> {
+        const response = await this.api.patch<{ notification: AccountNotificationItem }>(`/notifications/${id}/read`);
         return response.data;
     }
 
-    async getUnreadNotificationCount() {
-        const response = await this.api.get(`/notifications/unread-count`);
+    async markAllNotificationsAsRead(): Promise<{ success: boolean }> {
+        const response = await this.api.post<{ success: boolean }>('/notifications/read-all');
+        return response.data;
+    }
+
+    async getUnreadNotificationCount(): Promise<{ count: number }> {
+        const response = await this.api.get<{ count: number }>('/notifications/unread-count');
         return response.data;
     }
 

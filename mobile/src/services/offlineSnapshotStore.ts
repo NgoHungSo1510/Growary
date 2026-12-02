@@ -13,6 +13,7 @@ export const SNAPSHOT_KEYS = {
     QUIZ_STATUS: '@growary:cached_quiz_status',
     QUIZ_OFFLINE_PACK: '@growary:cached_quiz_pack',
     GACHA_DATA: '@growary:cached_gacha_data',
+    NOTIFICATIONS: '@growary:cached_notifications',
 } as const;
 
 export type SnapshotKey = (typeof SNAPSHOT_KEYS)[keyof typeof SNAPSHOT_KEYS];
@@ -182,5 +183,17 @@ export async function removeCachedSnapshot(key: string): Promise<void> {
  */
 export function clearMemorySnapshotCache(): void {
     memoryStore.clear();
+}
+
+/**
+ * Clears all persisted offline snapshots from both L1 memory and L2 AsyncStorage (e.g. on logout).
+ */
+export async function clearAllOfflineSnapshots(): Promise<void> {
+    clearMemorySnapshotCache();
+    await Promise.all(
+        Object.values(SNAPSHOT_KEYS).map((key) =>
+            AsyncStorage.removeItem(key).catch(() => undefined)
+        )
+    );
 }
 

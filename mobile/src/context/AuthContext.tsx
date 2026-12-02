@@ -6,10 +6,11 @@ import { apiService } from '../services/api';
 import {
     getCachedSnapshot,
     setCachedSnapshot,
-    removeCachedSnapshot,
+    clearAllOfflineSnapshots,
     setActiveSyncUserId,
     SNAPSHOT_KEYS,
 } from '../services/offlineSnapshotStore';
+import { resetUnreadNotificationsStore } from '../hooks/useUnreadNotifications';
 import { User } from '../types';
 
 export const CLIENT_IDLE_LIMIT_MS = 48 * 60 * 60 * 1000;
@@ -180,9 +181,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         await apiService.logout();
         await Promise.all([
             AsyncStorage.removeItem('cachedUserProfile'),
-            removeCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE),
+            clearAllOfflineSnapshots(),
             AsyncStorage.removeItem(LAST_ACTIVE_KEY),
         ]);
+        resetUnreadNotificationsStore();
         setActiveSyncUserId(null);
         setUser(null);
     };
