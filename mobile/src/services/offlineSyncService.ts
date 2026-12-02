@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from 'react-native';
 import { apiService } from './api';
 import { getOfflineTaskQueue, clearOfflineTaskQueue } from '../utils/offlineQueue';
+import { syncWidgetSnapshot } from '../utils/widgetSnapshot';
 import {
     setCachedSnapshot,
     getCachedSnapshot,
@@ -352,6 +353,7 @@ export async function flushOfflineQueue(userId?: string): Promise<{
 
         if (res.latestPlan) {
             await setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, res.latestPlan);
+            await syncWidgetSnapshot(res.latestPlan, res.user ?? null, remainingQueue.length);
         }
         if (res.user) {
             await setCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE, res.user);
