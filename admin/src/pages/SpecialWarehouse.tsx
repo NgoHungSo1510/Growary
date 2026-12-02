@@ -5,6 +5,7 @@ import {
     MysteryBoxModal,
     ProductFragmentMappingTab,
     UserInventoryManagerTab,
+    isImageUrl,
 } from '../components/warehouse';
 
 export default function SpecialWarehouse() {
@@ -146,10 +147,12 @@ export default function SpecialWarehouse() {
                                     {items.map(item => (
                                         <tr key={item._id} style={{ borderBottom: '1px solid #334155', color: '#FFF' }}>
                                             <td style={{ padding: 10 }}>
-                                                {item.imageUrl ? (
+                                                {isImageUrl(item.imageUrl) ? (
                                                     <img src={item.imageUrl} alt={item.name} style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 6 }} />
                                                 ) : (
-                                                    <div style={{ width: 40, height: 40, borderRadius: 6, background: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>💎</div>
+                                                    <div style={{ width: 40, height: 40, borderRadius: 6, background: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
+                                                        {item.imageUrl || '💎'}
+                                                    </div>
                                                 )}
                                             </td>
                                             <td style={{ padding: 10, fontWeight: 600 }}>{item.name}</td>
@@ -206,10 +209,12 @@ export default function SpecialWarehouse() {
                                         return (
                                             <tr key={box._id} style={{ borderBottom: '1px solid #334155', color: '#FFF' }}>
                                                 <td style={{ padding: 10 }}>
-                                                    {box.imageUrl ? (
+                                                    {isImageUrl(box.imageUrl) ? (
                                                         <img src={box.imageUrl} alt={box.name} style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 6 }} />
                                                     ) : (
-                                                        <div style={{ width: 40, height: 40, borderRadius: 6, background: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>🎁</div>
+                                                        <div style={{ width: 40, height: 40, borderRadius: 6, background: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
+                                                            {box.imageUrl || '🎁'}
+                                                        </div>
                                                     )}
                                                 </td>
                                                 <td style={{ padding: 10, fontWeight: 600 }}>{box.name}</td>

@@ -1,5 +1,25 @@
 import { httpClient } from './client';
+import type { AdminUserProfileDetailDTO, User } from '@shared';
 import type { DashboardStats, ActivityData } from '../types';
+
+export type AdminUserListRow = User & { _id: string; createdAt: string; updatedAt?: string };
+
+export interface AdminUserUpdatePayload {
+    username?: string;
+    email?: string;
+    role?: 'admin' | 'user';
+    coins?: number;
+    xp?: number;
+    level?: number;
+    vipTier?: number;
+    gachaTickets?: number;
+    gachaTier?: number;
+    totalCoinsSpent?: number;
+    currentStreak?: number;
+    longestStreak?: number;
+    totalPointsEarned?: number;
+    password?: string;
+}
 
 export const userService = {
     async login(email: string, password: string) {
@@ -23,23 +43,60 @@ export const userService = {
         }>('/admin/stats');
     },
 
-    async getUsers(params?: { search?: string; page?: number }) {
+    /**
+     * Fetches a paginated and searchable list of users for Admin management.
+     * @param params - Optional search term and page number
+     * @returns Paginated users list and total count
+     */
+    async getUsers(params?: { search?: string; page?: number }): Promise<{
+        users: AdminUserListRow[];
+        total: number;
+        page: number;
+        pages: number;
+    }> {
         const query = new URLSearchParams();
         if (params?.search) query.set('search', params.search);
         if (params?.page) query.set('page', String(params.page));
-        return httpClient.get<{ users: any[]; total: number; page: number; pages: number }>(`/admin/users?${query}`);
+        return httpClient.get<{ users: AdminUserListRow[]; total: number; page: number; pages: number }>(`/admin/users?${query}`);
     },
 
-    async getUser(id: string) {
-        return httpClient.get<{ user: any }>(`/admin/users/${id}`);
+    /**
+     * Fetches a single user's basic record by ID.
+     * @param id - Target user ID
+     * @returns User payload
+     */
+    async getUser(id: string): Promise<{ user: AdminUserListRow }> {
+        return httpClient.get<{ user: AdminUserListRow }>(`/admin/users/${id}`);
     },
 
-    async adjustPoints(userId: string, amount: number, reason?: string) {
-        return httpClient.patch<{ user: any; message: string }>(`/admin/users/${userId}/points`, { amount, reason });
+    /**
+     * Fetches the full 6-section Admin Profile detail for a user.
+     * @param userId - Target user ID
+     * @returns Aggregated 6-section user profile DTO
+     */
+    async getUserProfileDetail(userId: string): Promise<AdminUserProfileDetailDTO> {
+        return httpClient.get<AdminUserProfileDetailDTO>(`/admin/users/${userId}/profile`);
     },
 
-    async updateUser(id: string, data: any) {
-        return httpClient.put<{ user: any; message: string }>(`/admin/users/${id}`, data);
+    /**
+     * Adjusts a user's Coins/XP balance by a positive or negative delta.
+     * @param userId - Target user ID
+     * @param amount - Delta amount
+     * @param reason - Audit reason string
+     * @returns Updated user and status message
+     */
+    async adjustPoints(userId: string, amount: number, reason?: string): Promise<{ user: AdminUserListRow; message: string }> {
+        return httpClient.patch<{ user: AdminUserListRow; message: string }>(`/admin/users/${userId}/points`, { amount, reason });
+    },
+
+    /**
+     * Updates editable player stats or resets password for a user.
+     * @param id - Target user ID
+     * @param data - Partial update fields
+     * @returns Updated user and status message
+     */
+    async updateUser(id: string, data: AdminUserUpdatePayload): Promise<{ user: AdminUserListRow; message: string }> {
+        return httpClient.put<{ user: AdminUserListRow; message: string }>(`/admin/users/${id}`, data);
     },
 
     async getVipConfig() {
