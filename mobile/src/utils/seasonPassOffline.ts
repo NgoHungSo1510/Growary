@@ -41,6 +41,8 @@ export async function executeOfflinePassClaim(
     const progress = JSON.parse(JSON.stringify(progressResponse)) as SeasonPassMyProgressResponse;
     const grantedRewards: PassReward[] = [];
     let message = 'Nhận phần thưởng thành công!';
+    let passXpAdded = 0;
+    let vaultCoinsAdded = 0;
 
     if (claimKind === 'tier') {
         if (!level || !track) throw new Error('Thiếu cấp độ hoặc loại vé');
@@ -92,15 +94,35 @@ export async function executeOfflinePassClaim(
         if (quest.isClaimed) throw new Error('Nhiệm vụ này đã nhận thưởng');
         quest.isClaimed = true;
         if (quest.rewardVaultCoins > 0) {
-            grantedRewards.push({
-                type: 'coins',
-                amount: quest.rewardVaultCoins,
-                label: `${quest.rewardVaultCoins} Xu Hũ`,
-            });
+            const maxVault = progress.season.vaultMaxDeposit ?? 50000;
+            const curVault = progress.progress.vaultCoins ?? 0;
+            vaultCoinsAdded = Math.min(quest.rewardVaultCoins, Math.max(0, maxVault - curVault));
+            progress.progress.vaultCoins = curVault + vaultCoinsAdded;
         }
         if (quest.rewardPassXp > 0) {
-            progress.progress.totalPassXp += quest.rewardPassXp;
-            progress.progress.currentLevelXp += quest.rewardPassXp;
+            passXpAdded = quest.rewardPassXp;
+            progress.progress.totalPassXp = (progress.progress.totalPassXp || 0) + passXpAdded;
+
+            // Recalculate currentLevel / currentLevelXp / xpForNextLevel against sorted tiers
+            const sortedTiers = [...(progress.season.tiers || [])].sort((a, b) => a.level - b.level);
+            let remainingXp = progress.progress.totalPassXp;
+            let calcLevel = 1;
+            let xpForNext = sortedTiers[0]?.xpRequired ?? 100;
+
+            for (let i = 0; i < sortedTiers.length - 1; i++) {
+                const req = sortedTiers[i]?.xpRequired ?? 100;
+                if (remainingXp >= req) {
+                    remainingXp -= req;
+                    calcLevel = sortedTiers[i + 1].level;
+                    xpForNext = sortedTiers[i + 1]?.xpRequired ?? 100;
+                } else {
+                    xpForNext = req;
+                    break;
+                }
+            }
+            progress.progress.currentLevel = calcLevel;
+            progress.progress.currentLevelXp = remainingXp;
+            progress.progress.xpForNextLevel = xpForNext;
         }
         message = `Đã nhận thưởng nhiệm vụ ${quest.title}!`;
     } else if (claimKind === 'overcap') {
@@ -190,9 +212,9 @@ export async function executeOfflinePassClaim(
         gachaTickets: ticketsDelta,
         mysteryBoxes: mysteryBoxesCount,
         avatarFrameIds,
-        passXpAdded: claimKind === 'quest' ? (grantedRewards.find((r) => r.type === 'coins')?.amount ? 0 : 0) : 0,
-        vaultCoinsAdded: claimKind === 'quest' ? coinsDelta : 0,
-        claimedCount: grantedRewards.length,
+        passXpAdded,
+        vaultCoinsAdded,
+        claimedCount: claimKind === 'quest' ? 1 : grantedRewards.length,
     };
 
     return {

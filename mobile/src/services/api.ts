@@ -10,7 +10,6 @@ import type {
     SeasonPassLeaderboardResponse,
     SeasonPassMyProgressResponse,
 } from '@shared';
-import { enqueueOfflineTaskAction } from '../utils/offlineQueue';
 import {
     isNetworkOrServerSleepError,
     isServerReachable,
@@ -43,17 +42,20 @@ class ApiService {
     constructor() {
         this.api = axios.create({
             baseURL: API_URL,
-            timeout: 5000,
+            timeout: 35000,
             headers: {
                 'Content-Type': 'application/json',
             },
         });
 
-        // Add auth token to requests with dynamic fast-fail timeout
+        // Add auth token & RV-09 3-tier timeout (GET=35s, writes=5s/2.5s unless caller sets explicit timeout)
         this.api.interceptors.request.use(
             async (config) => {
-                if (!isServerReachable()) {
-                    config.timeout = 2500;
+                const method = (config.method || 'get').toLowerCase();
+                const isRead = method === 'get' || method === 'head';
+                const hasCustomTimeout = config.timeout !== undefined && config.timeout !== 35000;
+                if (!isRead && !hasCustomTimeout) {
+                    config.timeout = isServerReachable() ? 5000 : 2500;
                 }
                 const token = await SecureStore.getItemAsync('authToken');
                 if (token) {
@@ -79,10 +81,9 @@ class ApiService {
                     setGlobalSyncState({ isOffline: true });
                     wakeServerInBackground(
                         () =>
-                            axios.post(
-                                `${API_URL}/auth/session/heartbeat`,
-                                {},
-                                { timeout: 45000 }
+                            axios.get(
+                                `${API_URL}/health`,
+                                { timeout: 60000 }
                             ),
                         async () => {
                             await flushOfflineQueue();
@@ -104,14 +105,14 @@ class ApiService {
         return response.data;
     }
 
-    async post<T = any>(path: string, data?: any): Promise<T> {
-        const response = await this.api.post<T>(path, data);
+    async post<T = any>(path: string, data?: any, timeout?: number): Promise<T> {
+        const response = await this.api.post<T>(path, data, timeout ? { timeout } : undefined);
         return response.data;
     }
 
     // ============ AUTH ============
     async register(username: string, email: string, password: string) {
-        const response = await this.api.post('/auth/register', { username, email, password });
+        const response = await this.api.post('/auth/register', { username, email, password }, { timeout: 35000 });
         if (response.data.token) {
             await SecureStore.setItemAsync('authToken', response.data.token);
         }
@@ -119,7 +120,7 @@ class ApiService {
     }
 
     async login(email: string, password: string) {
-        const response = await this.api.post('/auth/login', { email, password });
+        const response = await this.api.post('/auth/login', { email, password }, { timeout: 35000 });
         if (response.data.token) {
             await SecureStore.setItemAsync('authToken', response.data.token);
         }
@@ -207,13 +208,18 @@ class ApiService {
     }
 
     async uploadProofImage(base64Image: string) {
-        const response = await this.api.post('/upload/proof', { image: base64Image });
+        const response = await this.api.post(
+            '/upload/proof',
+            { image: base64Image },
+            { timeout: isServerReachable() ? 15000 : 2500 }
+        );
         return response.data;
     }
 
     /**
      * Hoàn thành nhiệm vụ kèm ảnh chứng minh một cách an toàn ngoại tuyến.
-     * Khi mất kết nối hoặc server gián đoạn (502/503/504/timeout), tự động xếp vào offlineQueue.
+     * Khi mất kết nối hoặc server gián đoạn (502/503/504/timeout), trả về offlineQueued=true
+     * để tầng caller (applyOfflineTaskCompletion) lưu cục bộ và xếp hàng đợi 1 lần duy nhất.
      */
     async completeTaskWithProofOfflineSafe(
         planId: string,
@@ -251,12 +257,6 @@ class ApiService {
                 Boolean(error.message && error.message.includes('Network Error'));
 
             if (isNetworkOrServerDown) {
-                await enqueueOfflineTaskAction({
-                    planId,
-                    taskIndex,
-                    isCompleted: true,
-                    proofImageBase64: base64Image,
-                });
                 return {
                     offlineQueued: true,
                     taskIndex,

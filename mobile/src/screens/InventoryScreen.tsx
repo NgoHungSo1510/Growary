@@ -66,9 +66,13 @@ export default function InventoryScreen() {
             const res = await apiService.getInventory();
             const validItems = (res.inventory || []).filter((item: InventoryItem) => item.quantity > 0);
             setInventory(validItems);
-            await setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, { inventory: validItems });
-        } catch (e) {
-            console.error('Failed to load inventory', e);
+            const prev = await getCachedSnapshot<Record<string, unknown>>(SNAPSHOT_KEYS.INVENTORY);
+            await setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, {
+                ...(prev || {}),
+                inventory: validItems,
+            });
+        } catch {
+            // Keep cached inventory on network error
         } finally {
             setLoading(false);
         }

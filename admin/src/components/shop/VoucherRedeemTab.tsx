@@ -1,11 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { adminApi } from '../../services/api';
-import type { Voucher } from '../../types';
+import { approvalService } from '../../services/approvalService';
+import type { AutoApproveConfig, Voucher } from '../../types';
 
 interface VoucherRedeemTabProps {
     vouchers: Voucher[];
     fetchVouchers: () => Promise<void>;
 }
+
+const DEFAULT_CONFIG: AutoApproveConfig = {
+    enabled: true,
+    thresholdHours: 6,
+    maxTasksPerUserPerDay: 3,
+    voucherMaxPoints: 100000,
+};
 
 const renderVoucherPerks = (v: Voucher): React.ReactNode => {
     const hasPerks = Boolean(v.hasFreeShip || (v.discountAmount && v.discountAmount > 0) || v.fragmentType);
@@ -26,15 +34,22 @@ const renderVoucherPerks = (v: Voucher): React.ReactNode => {
     );
 };
 
-const renderPendingVoucherCountdown = (v: Voucher): React.ReactNode => {
+const renderPendingVoucherCountdown = (v: Voucher, config: AutoApproveConfig): React.ReactNode => {
     if (v.status !== 'pending_use') return null;
-    if (v.pointCostSnapshot > 500) {
-        return <div className="auto-countdown-pill auto-countdown-pill--manual">🔒 Giá trị cao — Chỉ duyệt tay</div>;
+    if (!config.enabled) {
+        return <div className="auto-countdown-pill auto-countdown-pill--manual">🔒 Tự duyệt đang tắt — Chỉ duyệt tay</div>;
+    }
+    if (v.pointCostSnapshot >= config.voucherMaxPoints) {
+        return (
+            <div className="auto-countdown-pill auto-countdown-pill--manual">
+                🔒 Giá trị cao (≥ {config.voucherMaxPoints.toLocaleString('vi-VN')} Xu) — Chỉ duyệt tay
+            </div>
+        );
     }
     const baseTime = v.pendingSince ? new Date(v.pendingSince).getTime() : new Date(v.purchaseDate).getTime();
-    const remainMs = baseTime + 6 * 3600 * 1000 - Date.now();
+    const remainMs = baseTime + config.thresholdHours * 3600 * 1000 - Date.now();
     if (remainMs <= 0) {
-        return <div className="auto-countdown-pill">🤖 Đủ 6h — Sắp tự duyệt</div>;
+        return <div className="auto-countdown-pill">🤖 Đủ {config.thresholdHours}h — Sắp tự duyệt</div>;
     }
     const h = Math.floor(remainMs / 3600000);
     const m = Math.floor((remainMs % 3600000) / 60000);
@@ -45,6 +60,16 @@ export const VoucherRedeemTab: React.FC<VoucherRedeemTabProps> = ({ vouchers, fe
     const [redeemCode, setRedeemCode] = useState('');
     const [confirmingCode, setConfirmingCode] = useState<string | null>(null);
     const [redeemResult, setRedeemResult] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+    const [autoConfig, setAutoConfig] = useState<AutoApproveConfig>(DEFAULT_CONFIG);
+
+    useEffect(() => {
+        void approvalService
+            .getAutoApproveConfig()
+            .then((res) => {
+                if (res.config) setAutoConfig(res.config);
+            })
+            .catch(() => undefined);
+    }, []);
 
     const confirmByCode = async (targetCode: string, clearInput = false): Promise<void> => {
         const cleanCode = targetCode.trim();
@@ -155,11 +180,11 @@ export const VoucherRedeemTab: React.FC<VoucherRedeemTabProps> = ({ vouchers, fe
                                                 </span>
                                             )}
                                             {v.status === 'active' && <span className="badge badge--info">Đang giữ</span>}
-                                            {v.status === 'expired' && <span className="badge badge--danger">Hết hạn</span>}
-                                            {renderPendingVoucherCountdown(v)}
+                                            {v.status === 'expired' && <span className="badge badge--warning">Chưa dùng (mở lại)</span>}
+                                            {renderPendingVoucherCountdown(v, autoConfig)}
                                         </td>
                                         <td>
-                                            {v.status === 'pending_use' ? (
+                                            {v.status === 'pending_use' || v.status === 'expired' ? (
                                                 <button
                                                     className="btn btn--primary btn--sm"
                                                     disabled={confirmingCode === v.code}

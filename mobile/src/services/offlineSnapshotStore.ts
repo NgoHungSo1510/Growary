@@ -28,12 +28,63 @@ export interface GlobalSyncState {
 const memoryStore = new Map<string, unknown>();
 const listeners = new Set<(state: GlobalSyncState) => void>();
 
+let activeSyncUserId: string | null = null;
+const pendingCurrencyDeltas = new Map<string, { coins: number; xp: number; timestamp: number }>();
+
 let globalSyncState: GlobalSyncState = {
     isSyncing: false,
     isOffline: false,
     pendingCount: 0,
     serverWaking: false,
 };
+
+/**
+ * Thiết lập userId của tài khoản đang đăng nhập để đồng bộ đúng namespace hàng đợi Offline (RV-08).
+ * @param userId - ID tài khoản hiện tại hoặc null khi đăng xuất
+ */
+export function setActiveSyncUserId(userId: string | null): void {
+    activeSyncUserId = userId;
+}
+
+/**
+ * Lấy userId của tài khoản hiện tại đang hoạt động trên thiết bị.
+ * @returns userId hoặc null nếu chưa đăng nhập
+ */
+export function getActiveSyncUserId(): string | null {
+    return activeSyncUserId;
+}
+
+/**
+ * Ghi nhận khoản chênh lệch tiền tệ lạc quan theo idempotencyKey (RV-01).
+ */
+export function recordPendingDelta(idempotencyKey: string, delta: { coins: number; xp: number }): void {
+    pendingCurrencyDeltas.set(idempotencyKey, {
+        coins: delta.coins,
+        xp: delta.xp,
+        timestamp: Date.now(),
+    });
+}
+
+/**
+ * Xóa khoản chênh lệch tiền tệ tạm thời sau khi action đã được server đối soát xong (RV-01).
+ * @param idempotencyKey - Khóa định danh duy nhất của action trong hàng đợi
+ */
+export function clearPendingDelta(idempotencyKey: string): void {
+    pendingCurrencyDeltas.delete(idempotencyKey);
+}
+
+/**
+ * Trả về tổng chênh lệch Xu/XP đang chờ đồng bộ lên server (RV-01).
+ */
+export function getPendingDeltasSummary(): { coins: number; xp: number } {
+    let coins = 0;
+    let xp = 0;
+    for (const d of pendingCurrencyDeltas.values()) {
+        coins += d.coins;
+        xp += d.xp;
+    }
+    return { coins, xp };
+}
 
 /**
  * Returns current global synchronization state.

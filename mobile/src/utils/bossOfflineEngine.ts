@@ -1,4 +1,3 @@
-import { ActiveBoss, BossRecord } from '../components/boss';
 import { BossAttackResultDTO, MiniGameType, BossStatus } from '../../../shared/types/boss';
 import {
     setCachedSnapshot,
@@ -7,9 +6,26 @@ import {
 import { enqueueOfflineAction } from '../services/offlineSyncService';
 import { buildEventCacheKey, setEventCache } from './eventCache';
 
-export interface ExecuteOfflineBossAttackParams {
-    bosses: ActiveBoss[];
-    records: BossRecord[];
+export interface OfflineBossTarget {
+    _id: string;
+    title: string;
+    currentHp: number;
+    status?: string;
+}
+
+export interface OfflineBossRecord {
+    attackPoints: number;
+    totalDamageDealt: number;
+    accumulatedCoins: number;
+    hasUnlockedStory: boolean;
+}
+
+export interface ExecuteOfflineBossAttackParams<
+    TBoss extends OfflineBossTarget = OfflineBossTarget,
+    TRecord extends OfflineBossRecord = OfflineBossRecord
+> {
+    bosses: TBoss[];
+    records: TRecord[];
     targetBossId: string;
     miniGameType: Exclude<MiniGameType, 'random'>;
     miniGameResult: 'critical' | 'normal';
@@ -19,18 +35,24 @@ export interface ExecuteOfflineBossAttackParams {
     userId?: string;
 }
 
-export interface OfflineBossAttackResult {
-    updatedBosses: ActiveBoss[];
-    updatedRecords: BossRecord[];
+export interface OfflineBossAttackResult<
+    TBoss extends OfflineBossTarget = OfflineBossTarget,
+    TRecord extends OfflineBossRecord = OfflineBossRecord
+> {
+    updatedBosses: TBoss[];
+    updatedRecords: TRecord[];
     attackResult: BossAttackResultDTO;
 }
 
 /**
- * Executes optimistic boss battle offline with damage overflow to sibling boss (A2 / RV-05).
+ * Executes optimistic boss battle offline with damage overflow to sibling boss (A2 / RV-05 / AUD-06).
  */
-export async function executeOfflineBossAttack(
-    params: ExecuteOfflineBossAttackParams
-): Promise<OfflineBossAttackResult> {
+export async function executeOfflineBossAttack<
+    TBoss extends OfflineBossTarget,
+    TRecord extends OfflineBossRecord
+>(
+    params: ExecuteOfflineBossAttackParams<TBoss, TRecord>
+): Promise<OfflineBossAttackResult<TBoss, TRecord>> {
     const {
         bosses,
         records,
@@ -48,15 +70,15 @@ export async function executeOfflineBossAttack(
         throw new Error('Không tìm thấy nhân vật mục tiêu');
     }
 
-    const bossA: ActiveBoss = { ...bosses[targetIndex] };
-    const userRecord: BossRecord = records[targetIndex]
+    const bossA: TBoss = { ...bosses[targetIndex] };
+    const userRecord: TRecord = records[targetIndex]
         ? { ...records[targetIndex] }
-        : {
+        : ({
               totalDamageDealt: 0,
               accumulatedCoins: 0,
               attackPoints: 0,
               hasUnlockedStory: false,
-          };
+          } as TRecord);
 
     if (userRecord.attackPoints <= 0) {
         throw new Error('Bạn không còn điểm tấn công');
@@ -77,7 +99,7 @@ export async function executeOfflineBossAttack(
     const overflow = potentialDamage - actualDamageOnBossA;
     let overflowDealt = 0;
     let siblingIndex = -1;
-    let bossB: ActiveBoss | null = null;
+    let bossB: TBoss | null = null;
 
     if (overflow > 0) {
         siblingIndex = bosses.findIndex((b) => b._id !== bossA._id && b.currentHp > 0);
@@ -100,13 +122,18 @@ export async function executeOfflineBossAttack(
     }
 
     const netPointsSpent = Math.max(0, pointsToUse - refundPoints);
-    userRecord.attackPoints = Math.max(0, userRecord.attackPoints - netPointsSpent);
+    const remainingAttackPoints = Math.max(0, userRecord.attackPoints - netPointsSpent);
+    userRecord.attackPoints = remainingAttackPoints;
     userRecord.totalDamageDealt = (userRecord.totalDamageDealt || 0) + actualDamageOnBossA;
 
     const nextBosses = [...bosses];
     nextBosses[targetIndex] = bossA;
 
-    const nextRecords = [...records];
+    // Sync shared weekly attackPoints across all BossRecords (AUD-06)
+    const nextRecords = records.map((rec) => ({
+        ...rec,
+        attackPoints: remainingAttackPoints,
+    }));
     nextRecords[targetIndex] = userRecord;
 
     if (siblingIndex !== -1 && bossB) {

@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { DailyTask, PenaltyConfig, DailyPlan } from '../types';
 import { COLORS } from '../theme';
 import { apiService } from '../services/api';
 import { isServerReachable } from '../services/serverReachability';
 import { applyOfflineTaskCompletion } from '../services/offlineEconomyEngine';
+import { getCachedSnapshot, setCachedSnapshot, SNAPSHOT_KEYS } from '../services/offlineSnapshotStore';
+import { useAuth } from '../context/AuthContext';
 import { AnimatedQuestCard } from './task/AnimatedQuestCard';
 import {
     QuestProofModal,
@@ -15,14 +17,19 @@ import {
 interface QuestListContentProps {
     tasks: DailyTask[];
     planId: string;
+    plan?: DailyPlan | null;
     onPlanUpdated: (plan: DailyPlan | null, grantedRewards?: unknown, offlineTaskIndex?: number) => void;
 }
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const QuestListContent: React.FC<QuestListContentProps> = ({
     tasks,
     planId,
+    plan,
     onPlanUpdated,
 }) => {
+    const { user } = useAuth();
     const [loadingIndex, setLoadingIndex] = useState<number | null>(null);
     const [proofPreview, setProofPreview] = useState<string | null>(null);
     const [proofPickerIndex, setProofPickerIndex] = useState<number | null>(null);
@@ -38,10 +45,17 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
     const [penaltyConfig, setPenaltyConfig] = useState<PenaltyConfig | null>(null);
 
     useEffect(() => {
+        void getCachedSnapshot<PenaltyConfig>(SNAPSHOT_KEYS.PENALTY_CONFIG).then((cached) => {
+            if (cached) setPenaltyConfig(cached);
+        });
+
         apiService
             .getPenaltyConfig()
             .then((data) => {
-                if (data.config) setPenaltyConfig(data.config);
+                if (data?.config) {
+                    setPenaltyConfig(data.config);
+                    void setCachedSnapshot(SNAPSHOT_KEYS.PENALTY_CONFIG, data.config);
+                }
             })
             .catch(() => {});
 
@@ -58,41 +72,59 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
 
     const activeTasks = sortedTasks.filter((t) => !t.isCompleted);
 
+    const buildSafePlan = (): DailyPlan => ({
+        ...(plan || {}),
+        _id: plan?._id || planId,
+        user: plan?.user || user?._id || '',
+        date: plan?.date || new Date().toISOString(),
+        tasks: [...tasks],
+        backlogFromPreviousDay: Array.isArray(plan?.backlogFromPreviousDay)
+            ? plan.backlogFromPreviousDay
+            : [],
+        totalPointsEarned: plan?.totalPointsEarned ?? 0,
+        isDailyScoreCalculated: plan?.isDailyScoreCalculated ?? false,
+    });
+
+    const completeOffline = async (
+        taskToComplete: DailyTask,
+        realIndex: number,
+        base64Image?: string
+    ): Promise<void> => {
+        const safePlan = buildSafePlan();
+        const { updatedPlan, optimisticRewards } = await applyOfflineTaskCompletion({
+            plan: safePlan,
+            taskIndex: realIndex,
+            proofImageBase64: base64Image,
+            userId: user?._id,
+        });
+
+        onPlanUpdated(updatedPlan, optimisticRewards, realIndex);
+        setCelebrationData({
+            title: taskToComplete.title,
+            xp: optimisticRewards.xp,
+            coin: optimisticRewards.coins,
+            isLate: optimisticRewards.isLate,
+            latePercentage: optimisticRewards.latePercentage,
+        });
+    };
+
     const executeTaskCompletion = async (
         index: number,
         base64Image?: string
     ): Promise<void> => {
         const taskToComplete = activeTasks[index];
         const realIndex = tasks.findIndex((t) => t._id === taskToComplete?._id);
-        if (realIndex === -1) return;
+        if (!taskToComplete || realIndex === -1) return;
 
         setLoadingIndex(index);
         try {
-            // If server is not reachable, complete immediately offline (< 50ms)
+            // If server is known unreachable, complete immediately offline (< 50ms)
             if (!isServerReachable()) {
-                const currentPlan: DailyPlan = {
-                    _id: planId,
-                    tasks: [...tasks],
-                } as DailyPlan;
-
-                const { updatedPlan, optimisticRewards } = await applyOfflineTaskCompletion({
-                    plan: currentPlan,
-                    taskIndex: realIndex,
-                    proofImageBase64: base64Image,
-                });
-
-                onPlanUpdated(updatedPlan, optimisticRewards, realIndex);
-                setCelebrationData({
-                    title: taskToComplete.title,
-                    xp: optimisticRewards.xp,
-                    coin: optimisticRewards.coins,
-                    isLate: optimisticRewards.isLate,
-                    latePercentage: optimisticRewards.latePercentage,
-                });
+                await completeOffline(taskToComplete, realIndex, base64Image);
                 return;
             }
 
-            // Try online completion with safe offline fallback
+            // Try online completion with safe offline fallback (single queue on fallback)
             const res = await apiService.completeTaskWithProofOfflineSafe(
                 planId,
                 realIndex,
@@ -100,30 +132,14 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
             );
 
             if (res.offlineQueued) {
-                const currentPlan: DailyPlan = {
-                    _id: planId,
-                    tasks: [...tasks],
-                } as DailyPlan;
-
-                const { updatedPlan, optimisticRewards } = await applyOfflineTaskCompletion({
-                    plan: currentPlan,
-                    taskIndex: realIndex,
-                    proofImageBase64: base64Image,
-                });
-
-                onPlanUpdated(updatedPlan, optimisticRewards, realIndex);
-                setCelebrationData({
-                    title: taskToComplete.title,
-                    xp: optimisticRewards.xp,
-                    coin: optimisticRewards.coins,
-                    isLate: optimisticRewards.isLate,
-                    latePercentage: optimisticRewards.latePercentage,
-                });
+                await completeOffline(taskToComplete, realIndex, base64Image);
                 return;
             }
 
-            const { plan, grantedRewards } = res;
-            if (plan) onPlanUpdated(plan, grantedRewards);
+            const { plan: serverPlan, grantedRewards } = res;
+            if (serverPlan) {
+                onPlanUpdated(serverPlan, grantedRewards);
+            }
 
             const granted = grantedRewards as Record<string, unknown> | undefined;
             const actualXp =
@@ -139,7 +155,8 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
                     ? granted.coins
                     : taskToComplete.coinReward ?? 5;
             const isLate = Boolean(granted?.isLate);
-            const latePercentage = typeof granted?.latePercentage === 'number' ? granted.latePercentage : 0;
+            const latePercentage =
+                typeof granted?.latePercentage === 'number' ? granted.latePercentage : 0;
 
             setCelebrationData({
                 title: taskToComplete.title,
@@ -148,33 +165,15 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
                 isLate,
                 latePercentage,
             });
-        } catch (error: unknown) {
-            // On unexpected network catch, complete offline safely
-            const currentPlan: DailyPlan = {
-                _id: planId,
-                tasks: [...tasks],
-            } as DailyPlan;
-
-            const { updatedPlan, optimisticRewards } = await applyOfflineTaskCompletion({
-                plan: currentPlan,
-                taskIndex: realIndex,
-                proofImageBase64: base64Image,
-            });
-
-            onPlanUpdated(updatedPlan, optimisticRewards, realIndex);
-            setCelebrationData({
-                title: taskToComplete.title,
-                xp: optimisticRewards.xp,
-                coin: optimisticRewards.coins,
-                isLate: optimisticRewards.isLate,
-                latePercentage: optimisticRewards.latePercentage,
-            });
+        } catch {
+            // On unexpected network/server error, complete offline safely without crashing
+            await completeOffline(taskToComplete, realIndex, base64Image);
         } finally {
             setLoadingIndex(null);
         }
     };
 
-    const handleSelectProofSource = async (source: 'camera' | 'library' | 'none') => {
+    const handleSelectProofSource = async (source: 'camera' | 'library' | 'none'): Promise<void> => {
         const idx = proofPickerIndex;
         setProofPickerIndex(null);
         if (idx === null) return;
@@ -183,6 +182,9 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
             await executeTaskCompletion(idx);
             return;
         }
+
+        // Wait for Modal slide-out dismissal before launching native OS Camera / Photo Picker
+        await delay(250);
 
         const base64 = source === 'camera' ? await launchCameraBase64() : await launchLibraryBase64();
         if (base64) {
@@ -232,7 +234,7 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
             <QuestProofModal
                 pickerIndex={proofPickerIndex}
                 onClosePicker={() => setProofPickerIndex(null)}
-                onSelectProof={handleSelectProofSource}
+                onSelectProof={(src) => void handleSelectProofSource(src)}
                 celebrationData={celebrationData}
                 onCloseCelebration={() => setCelebrationData(null)}
                 proofPreviewUrl={proofPreview}
@@ -242,12 +244,14 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
     );
 };
 
+export default React.memo(QuestListContent);
+
 const styles = StyleSheet.create({
     sectionHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 16,
+        marginBottom: 20,
         paddingHorizontal: 24,
     },
     sectionTitle: {
@@ -273,7 +277,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        paddingVertical: 10,
+        paddingVertical: 12,
         marginHorizontal: 20,
         marginBottom: 12,
         backgroundColor: 'rgba(255,255,255,0.7)',

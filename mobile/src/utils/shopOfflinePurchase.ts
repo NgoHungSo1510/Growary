@@ -133,10 +133,17 @@ export async function executeOfflineShopPurchase(
         payload: {
             rewardId: reward._id,
             couponTypes: selectedCoupons.map((c) => c.type),
+            usedCoupons: selectedCoupons.map((c) => ({
+                type: c.type,
+                discount: c.discount,
+                label: c.label,
+            })),
+            offlineVoucherCode: createdVoucher.code,
             cost: finalPrice,
             expectedPrice: reward.pointCost,
             grossSpending,
         },
+        userId: currentUser._id,
     });
 
     return {

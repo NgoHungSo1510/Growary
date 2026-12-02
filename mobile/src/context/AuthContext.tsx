@@ -3,6 +3,13 @@ import { AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from '../utils/storage';
 import { apiService } from '../services/api';
+import {
+    getCachedSnapshot,
+    setCachedSnapshot,
+    removeCachedSnapshot,
+    setActiveSyncUserId,
+    SNAPSHOT_KEYS,
+} from '../services/offlineSnapshotStore';
 import { User } from '../types';
 
 export const CLIENT_IDLE_LIMIT_MS = 48 * 60 * 60 * 1000;
@@ -44,8 +51,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         try {
             const { user: remoteUser } = await apiService.sessionHeartbeat();
             if (remoteUser) {
+                setActiveSyncUserId(remoteUser._id || remoteUser.id || null);
                 setUser(remoteUser);
                 await AsyncStorage.setItem('cachedUserProfile', JSON.stringify(remoteUser));
+                await setCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE, remoteUser);
                 if (remoteUser.email) {
                     setRememberedEmail(remoteUser.email);
                     await AsyncStorage.setItem(REMEMBERED_EMAIL_KEY, remoteUser.email);
@@ -56,6 +65,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             if (err.response?.status === 401 && err.response?.data?.code === 'TOKEN_INVALID') {
                 await SecureStore.deleteItemAsync('authToken');
                 await AsyncStorage.removeItem('cachedUserProfile');
+                setActiveSyncUserId(null);
                 setUser(null);
             }
         }
@@ -72,6 +82,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             await AsyncStorage.removeItem(LAST_ACTIVE_KEY);
             await AsyncStorage.setItem(SESSION_EXPIRED_REASON_KEY, 'idle_48h');
             setSessionExpiredNotice('Phiên đã tạm khóa sau 48 giờ không mở ứng dụng. Vui lòng nhập mật khẩu để tiếp tục.');
+            setActiveSyncUserId(null);
             setUser(null);
             return;
         }
@@ -106,6 +117,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 await AsyncStorage.removeItem(LAST_ACTIVE_KEY);
                 await AsyncStorage.setItem(SESSION_EXPIRED_REASON_KEY, 'idle_48h');
                 setSessionExpiredNotice('Phiên đã tạm khóa sau 48 giờ không mở ứng dụng. Vui lòng nhập mật khẩu để tiếp tục.');
+                setActiveSyncUserId(null);
                 setUser(null);
                 setIsLoading(false);
                 return;
@@ -114,6 +126,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             if (cached) {
                 try {
                     const parsedUser = JSON.parse(cached) as User;
+                    setActiveSyncUserId(parsedUser._id || parsedUser.id || null);
                     setUser(parsedUser);
                     if (parsedUser.email && !savedEmail) {
                         setRememberedEmail(parsedUser.email);
@@ -134,11 +147,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const login = async (email: string, password: string) => {
         const normalizedEmail = email.trim().toLowerCase();
         const { user: loggedInUser } = await apiService.login(normalizedEmail, password);
+        setActiveSyncUserId(loggedInUser._id || loggedInUser.id || null);
         setUser(loggedInUser);
         setRememberedEmail(loggedInUser.email || normalizedEmail);
         setSessionExpiredNotice(null);
         await Promise.all([
             AsyncStorage.setItem('cachedUserProfile', JSON.stringify(loggedInUser)),
+            setCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE, loggedInUser),
             AsyncStorage.setItem(REMEMBERED_EMAIL_KEY, loggedInUser.email || normalizedEmail),
             AsyncStorage.setItem(LAST_ACTIVE_KEY, String(Date.now())),
             AsyncStorage.removeItem(SESSION_EXPIRED_REASON_KEY),
@@ -148,11 +163,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const register = async (username: string, email: string, password: string) => {
         const normalizedEmail = email.trim().toLowerCase();
         const { user: registeredUser } = await apiService.register(username, normalizedEmail, password);
+        setActiveSyncUserId(registeredUser._id || registeredUser.id || null);
         setUser(registeredUser);
         setRememberedEmail(registeredUser.email || normalizedEmail);
         setSessionExpiredNotice(null);
         await Promise.all([
             AsyncStorage.setItem('cachedUserProfile', JSON.stringify(registeredUser)),
+            setCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE, registeredUser),
             AsyncStorage.setItem(REMEMBERED_EMAIL_KEY, registeredUser.email || normalizedEmail),
             AsyncStorage.setItem(LAST_ACTIVE_KEY, String(Date.now())),
             AsyncStorage.removeItem(SESSION_EXPIRED_REASON_KEY),
@@ -163,19 +180,29 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         await apiService.logout();
         await Promise.all([
             AsyncStorage.removeItem('cachedUserProfile'),
+            removeCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE),
             AsyncStorage.removeItem(LAST_ACTIVE_KEY),
         ]);
+        setActiveSyncUserId(null);
         setUser(null);
     };
 
     const refreshUser = async () => {
         try {
             const { user: updatedUser } = await apiService.getProfile();
+            setActiveSyncUserId(updatedUser._id || updatedUser.id || null);
             setUser(updatedUser);
             await AsyncStorage.setItem('cachedUserProfile', JSON.stringify(updatedUser));
+            await setCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE, updatedUser);
             return updatedUser;
         } catch {
-            // Keep cached profile when server is waking up or offline
+            // Keep optimistic offline profile snapshot when server is waking up or offline
+            const offlineUser = await getCachedSnapshot<User>(SNAPSHOT_KEYS.USER_PROFILE);
+            if (offlineUser) {
+                setActiveSyncUserId(offlineUser._id || offlineUser.id || null);
+                setUser(offlineUser);
+                return offlineUser;
+            }
         }
     };
 

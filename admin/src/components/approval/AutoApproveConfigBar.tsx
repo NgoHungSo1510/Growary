@@ -8,7 +8,7 @@ export const AutoApproveConfigBar: React.FC = () => {
         enabled: true,
         thresholdHours: 6,
         maxTasksPerUserPerDay: 3,
-        voucherMaxPoints: 500,
+        voucherMaxPoints: 100000,
     });
     const [saving, setSaving] = useState(false);
     const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -87,11 +87,11 @@ export const AutoApproveConfigBar: React.FC = () => {
                     </div>
 
                     <div className="auto-approve-config__field">
-                        <label>Giới hạn điểm Voucher tự duyệt</label>
+                        <label>Mức Xu Voucher chỉ duyệt tay (từ mức này trở lên)</label>
                         <input
                             type="number"
                             min={0}
-                            max={50000}
+                            max={10000000}
                             value={config.voucherMaxPoints}
                             onChange={(e) =>
                                 setConfig({

@@ -13,6 +13,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiService } from '../../services/api';
 import { quizService } from '../../services/quizService';
+import { getCachedSnapshot, SNAPSHOT_KEYS } from '../../services/offlineSnapshotStore';
 import { formatEventRemainingTime, getEndOfCurrentWeekVN } from '../../utils/eventCountdown';
 
 interface BossItem {
@@ -46,8 +47,35 @@ export const FloatingEventStack = memo(function FloatingEventStack() {
         return () => clearInterval(timer);
     }, []);
 
-    // Fetch initial event data
+    // Hydrate instantly from offline snapshots first, then refresh from server
     const fetchEventData = useCallback(async () => {
+        try {
+            const [cachedBoss, cachedPass, cachedQuiz] = await Promise.all([
+                getCachedSnapshot<{ currentBosses?: BossItem[] }>(SNAPSHOT_KEYS.BOSS_ACTIVE),
+                getCachedSnapshot<{ season?: { endDate?: string } }>(SNAPSHOT_KEYS.SEASON_PASS),
+                getCachedSnapshot<{
+                    hasActiveEvent?: boolean;
+                    attemptsLeft?: number;
+                    event?: { endTime?: string };
+                    nextRechargeAt?: string;
+                }>(SNAPSHOT_KEYS.QUIZ_STATUS),
+            ]);
+
+            if (cachedBoss?.currentBosses && Array.isArray(cachedBoss.currentBosses)) {
+                setBosses(cachedBoss.currentBosses);
+            }
+            if (cachedPass?.season?.endDate) {
+                setSeasonEndDate(cachedPass.season.endDate);
+            }
+            if (cachedQuiz?.hasActiveEvent) {
+                const left = cachedQuiz.attemptsLeft ?? 0;
+                setQuizAttempts(left);
+                setQuizTarget((left > 0 ? cachedQuiz.event?.endTime : cachedQuiz.nextRechargeAt) || null);
+            }
+        } catch {
+            // silent fallback
+        }
+
         // Fetch Bosses
         try {
             const bossRes = await apiService.get('/events/boss/active');

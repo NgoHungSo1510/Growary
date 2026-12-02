@@ -126,8 +126,8 @@ export default function NewTaskScreen() {
         setEditingTaskIndex(realIndex);
         setPendingTemplate(null);
         const [h, m] = task.scheduledTime ? task.scheduledTime.split(':').map(Number) : [new Date().getHours(), 0];
-        setPickedHour(h || 8);
-        setPickedMinute(m || 0);
+        setPickedHour(Number.isFinite(h) ? h : 8);
+        setPickedMinute(Number.isFinite(m) ? m : 0);
         setShowTimePicker(true);
     };
 

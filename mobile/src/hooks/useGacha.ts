@@ -78,9 +78,12 @@ export function useGacha() {
         };
     }, []);
 
+    const gachaStateRef = useRef({ items, currentTier, weeklyEvent, leaderboard });
+    gachaStateRef.current = { items, currentTier, weeklyEvent, leaderboard };
+
     const fetchGachaData = useCallback(async (options?: { silent?: boolean }) => {
         try {
-            if (!options?.silent && items.length === 0) {
+            if (!options?.silent && gachaStateRef.current.items.length === 0) {
                 const cached = await getCachedSnapshot<{
                     items: GachaItem[];
                     currentTier: number;
@@ -103,10 +106,10 @@ export function useGacha() {
                 apiService.getGachaLeaderboard(),
             ]);
 
-            let nextItems = items;
-            let nextTier = currentTier;
-            let nextEvent = weeklyEvent;
-            let nextLeaderboard = leaderboard;
+            let nextItems = gachaStateRef.current.items;
+            let nextTier = gachaStateRef.current.currentTier;
+            let nextEvent = gachaStateRef.current.weeklyEvent;
+            let nextLeaderboard = gachaStateRef.current.leaderboard;
 
             if (itemsRes.status === 'fulfilled' && itemsRes.value) {
                 nextItems = itemsRes.value.items || [];
@@ -136,10 +139,10 @@ export function useGacha() {
         } finally {
             setLoading(false);
         }
-    }, [items, currentTier, weeklyEvent, leaderboard]);
+    }, []);
 
     useEffect(() => {
-        fetchGachaData();
+        void fetchGachaData();
     }, [fetchGachaData]);
 
     const spin = async () => {

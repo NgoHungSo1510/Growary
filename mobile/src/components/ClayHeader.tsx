@@ -9,7 +9,9 @@ import { GlobalSyncStatusBar } from './GlobalSyncStatusBar';
 import { apiService } from '../services/api';
 import {
     getCachedSnapshot,
+    getCachedSnapshotSync,
     setCachedSnapshot,
+    subscribeSyncStatus,
     SNAPSHOT_KEYS,
 } from '../services/offlineSnapshotStore';
 import type { User, LevelConfigDTO } from '@shared';
@@ -26,22 +28,28 @@ const ClayHeader: React.FC<ClayHeaderProps> = ({
     avatarUrl = "https://cdn3d.iconscout.com/3d/premium/thumb/cute-robot-waving-hand-6332707-5209353.png"
 }) => {
     const [showTimeline, setShowTimeline] = useState(false);
-    const [levels, setLevels] = useState<LevelConfigDTO[]>([]);
+    const [levels, setLevels] = useState<LevelConfigDTO[]>(
+        () => getCachedSnapshotSync<LevelConfigDTO[]>(SNAPSHOT_KEYS.LEVELS) || []
+    );
 
     // Level Up tracking purely contained here
     const [showLevelUp, setShowLevelUp] = useState(false);
     const prevLevelRef = React.useRef(user?.level);
+    const levelsCountRef = React.useRef(levels.length);
+    levelsCountRef.current = levels.length;
 
     React.useEffect(() => {
         let isMounted = true;
         const loadLevels = async () => {
-            const cached = await getCachedSnapshot<LevelConfigDTO[]>(SNAPSHOT_KEYS.LEVELS);
-            if (cached && isMounted) {
-                setLevels(cached);
+            if (levelsCountRef.current === 0) {
+                const cached = await getCachedSnapshot<LevelConfigDTO[]>(SNAPSHOT_KEYS.LEVELS);
+                if (cached?.length && isMounted) {
+                    setLevels(cached);
+                }
             }
             try {
                 const res = await apiService.getLevels();
-                if (res?.levels && isMounted) {
+                if (res?.levels?.length && isMounted) {
                     setLevels(res.levels);
                     await setCachedSnapshot(SNAPSHOT_KEYS.LEVELS, res.levels);
                 }
@@ -49,9 +57,19 @@ const ClayHeader: React.FC<ClayHeaderProps> = ({
                 // offline fallback holds
             }
         };
-        loadLevels();
+        void loadLevels();
+
+        let wasOffline = false;
+        const unsub = subscribeSyncStatus((state) => {
+            if (wasOffline && !state.isOffline && levelsCountRef.current === 0) {
+                void loadLevels();
+            }
+            wasOffline = state.isOffline;
+        });
+
         return () => {
             isMounted = false;
+            unsub();
         };
     }, []);
 
@@ -63,13 +81,17 @@ const ClayHeader: React.FC<ClayHeaderProps> = ({
     }, [user?.level]);
 
     // Calculate XP Progress internally (Delta XP Pattern)
-    const userXP = (user as unknown as { xp?: number })?.xp || user?.currentPoints || 0;
+    const userXP = user?.xp ?? user?.currentPoints ?? 0;
     const userLevel = user?.level || 1;
-    const currentLvl = levels.find(l => l.level === userLevel);
-
+    const currentLvl = levels.find((l) => l.level === userLevel);
+    const isMaxLevel = Boolean(currentLvl && currentLvl.xpRequired === 0);
     const displayCurrentXP = userXP;
-    const displayMaxXP = currentLvl ? currentLvl.xpRequired : 200;
-    const xpPercent: DimensionValue = `${Math.min(Math.round((displayCurrentXP / displayMaxXP) * 100), 100)}%`;
+    const displayMaxXP = currentLvl && currentLvl.xpRequired > 0 ? currentLvl.xpRequired : null;
+    const xpPercent: DimensionValue = isMaxLevel
+        ? '100%'
+        : displayMaxXP
+        ? `${Math.min(Math.round((displayCurrentXP / displayMaxXP) * 100), 100)}%`
+        : '0%';
 
     // Fallbacks
     const name = user?.username || username;
@@ -110,7 +132,9 @@ const ClayHeader: React.FC<ClayHeaderProps> = ({
                         </Text>
                         <Text style={styles.xpText}>
                             <Text style={{ color: COLORS.clayAccent2 }}>{displayCurrentXP}</Text>
-                            <Text style={{ opacity: 0.4 }}> / {displayMaxXP} XP</Text>
+                            <Text style={{ opacity: 0.4 }}>
+                                {isMaxLevel ? ' XP • MAX' : displayMaxXP ? ` / ${displayMaxXP} XP` : ' XP'}
+                            </Text>
                         </Text>
                     </View>
                     <View style={styles.xpTrack}>

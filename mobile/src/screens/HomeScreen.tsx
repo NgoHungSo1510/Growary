@@ -10,14 +10,18 @@ import {
     TouchableOpacity,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useOfflineSync } from '../hooks';
-import { DailyPlan, Journal } from '../types';
+import { DailyPlan, GrantedRewards, Journal, NotificationConfig, AccountNotificationItem } from '../types';
 import ClayHeader from '../components/ClayHeader';
 import { QuestListContent } from '../components/QuestListContent';
 import AdventureLog from '../components/AdventureLog';
+import RewardCelebrationModal from '../components/RewardCelebrationModal';
 import PenaltyModal from '../components/PenaltyModal';
+import { FloatingEventStack } from '../components/event/FloatingEventStack';
 import { StreakGraceBanner } from '../components/StreakGraceBanner';
 import { TaskSummaryWidget } from '../components/TaskSummaryWidget';
 import {
@@ -35,8 +39,19 @@ import {
 import { syncWidgetSnapshot } from '../utils/widgetSnapshot';
 import { COLORS } from '../theme';
 
+function normalizePlan(raw: DailyPlan): DailyPlan {
+    return {
+        ...raw,
+        tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
+        backlogFromPreviousDay: Array.isArray(raw.backlogFromPreviousDay)
+            ? raw.backlogFromPreviousDay
+            : [],
+    };
+}
+
 export default function HomeScreen() {
     const { user, refreshUser } = useAuth();
+    const insets = useSafeAreaInsets();
     const [plan, setPlan] = useState<DailyPlan | null>(null);
     const [, setTodayJournal] = useState<Journal | null>(null);
     const [manualContent, setManualContent] = useState('');
@@ -44,26 +59,32 @@ export default function HomeScreen() {
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [showEditor, setShowEditor] = useState(false);
     const [editorText, setEditorText] = useState('');
+    const [grantedRewards, setGrantedRewards] = useState<GrantedRewards | null>(null);
     const [showPenaltyModal, setShowPenaltyModal] = useState(false);
 
     const { pendingCount, flushNow, queueAction, refreshQueueCount } = useOfflineSync(
         (latestPlan) => {
-            setPlan(latestPlan);
-            void setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, latestPlan);
+            const safePlan = normalizePlan(latestPlan);
+            setPlan(safePlan);
+            void setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, safePlan);
             void refreshUser();
         }
     );
 
-    // Instant Cache-First load (<50ms)
+    // Instant Cache-First load (<50ms) with self-healing normalization for legacy/corrupt snapshots
     useEffect(() => {
         let isMounted = true;
         const loadInstantCache = async () => {
             const cachedPlan = await getCachedSnapshot<DailyPlan>(SNAPSHOT_KEYS.TODAY_PLAN);
             if (cachedPlan && isMounted) {
-                setPlan(cachedPlan);
+                const safePlan = normalizePlan(cachedPlan);
+                setPlan(safePlan);
                 setIsLoading(false);
-                if (cachedPlan.tasks?.length) {
-                    void scheduleAllQuestReminders(cachedPlan.tasks);
+                if (!Array.isArray(cachedPlan.backlogFromPreviousDay)) {
+                    void setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, safePlan);
+                }
+                if (safePlan.tasks.length > 0) {
+                    void scheduleAllQuestReminders(safePlan.tasks);
                 }
             }
         };
@@ -96,12 +117,20 @@ export default function HomeScreen() {
             ]);
 
             if (planRes?.plan) {
-                setPlan(planRes.plan);
-                await setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, planRes.plan);
+                const safePlan = normalizePlan(planRes.plan);
+                setPlan(safePlan);
+                await setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, safePlan);
 
                 const [cfgRes, notifRes] = await Promise.all([
-                    apiService.get<{ configs?: any[] }>('/notifications/configs').catch(() => ({ configs: undefined })),
-                    apiService.get<{ notifications?: any[] }>('/notifications', { page: 1, limit: 5 }).catch(() => ({ notifications: [] })),
+                    apiService
+                        .get<{ configs?: NotificationConfig[] }>('/notifications/configs')
+                        .catch(() => ({ configs: undefined })),
+                    apiService
+                        .get<{ notifications?: AccountNotificationItem[] }>('/notifications', {
+                            page: 1,
+                            limit: 5,
+                        })
+                        .catch(() => ({ notifications: [] })),
                 ]);
 
                 if (cfgRes?.configs) {
@@ -110,8 +139,8 @@ export default function HomeScreen() {
                 if (notifRes?.notifications?.length) {
                     void announceUnreadServerNotifications(notifRes.notifications);
                 }
-                if (planRes.plan.tasks) {
-                    await scheduleAllQuestReminders(planRes.plan.tasks, cfgRes?.configs);
+                if (safePlan.tasks.length > 0) {
+                    await scheduleAllQuestReminders(safePlan.tasks, cfgRes?.configs);
                 }
             }
 
@@ -139,11 +168,44 @@ export default function HomeScreen() {
         }, [])
     );
 
-    const handlePlanUpdated = (updatedPlan: DailyPlan | null) => {
+    const handlePlanUpdated = (
+        updatedPlan: DailyPlan | null,
+        newRewards?: unknown,
+        offlineTaskIndex?: number
+    ) => {
         if (updatedPlan) {
-            setPlan(updatedPlan);
-            void setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, updatedPlan);
+            const safePlan = normalizePlan(updatedPlan);
+            setPlan(safePlan);
+            void setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, safePlan);
+        } else if (offlineTaskIndex !== undefined) {
+            setPlan((prev) => {
+                if (!prev) return prev;
+                const nextTasks = [...prev.tasks];
+                if (nextTasks[offlineTaskIndex]) {
+                    nextTasks[offlineTaskIndex] = {
+                        ...nextTasks[offlineTaskIndex],
+                        isCompleted: true,
+                        completedAt: new Date().toISOString(),
+                    };
+                }
+                const optimisticPlan = normalizePlan({ ...prev, tasks: nextTasks });
+                void setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, optimisticPlan);
+                return optimisticPlan;
+            });
         }
+
+        if (newRewards && typeof newRewards === 'object') {
+            const r = newRewards as Partial<GrantedRewards>;
+            const hasSpecialRewards =
+                (r.levelUps?.length ?? 0) > 0 ||
+                (r.items?.length ?? 0) > 0 ||
+                (r.gachaTickets ?? 0) > 0 ||
+                Boolean(r.isTierUnlock);
+            if (hasSpecialRewards) {
+                setGrantedRewards(r as GrantedRewards);
+            }
+        }
+
         void refreshUser();
         void refreshQueueCount();
     };
@@ -170,8 +232,12 @@ export default function HomeScreen() {
         }
     };
 
-    const completedCount = plan?.tasks.filter((t) => t.isCompleted).length || 0;
-    const totalCount = plan?.tasks.length || 0;
+    const tasks = plan?.tasks || [];
+    const backlogCount = Array.isArray(plan?.backlogFromPreviousDay)
+        ? plan.backlogFromPreviousDay.length
+        : 0;
+    const completedCount = tasks.filter((t) => t.isCompleted).length;
+    const totalCount = tasks.length;
     const progress = totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
 
     if (isLoading && !plan) {
@@ -196,7 +262,7 @@ export default function HomeScreen() {
                 }
             >
                 <TaskSummaryWidget
-                    tasks={plan?.tasks || []}
+                    tasks={tasks}
                     currentStreak={user?.currentStreak || 0}
                     streakGracePeriod={user?.streakGracePeriod}
                 />
@@ -224,17 +290,18 @@ export default function HomeScreen() {
                 </View>
 
                 <QuestListContent
-                    tasks={plan?.tasks || []}
+                    tasks={tasks}
                     planId={plan?._id || ''}
+                    plan={plan}
                     onPlanUpdated={handlePlanUpdated}
                 />
 
-                <AdventureLog tasks={(plan?.tasks || []).filter((t) => t.isCompleted)} />
+                <AdventureLog tasks={tasks.filter((t) => t.isCompleted)} />
 
-                {plan && plan.backlogFromPreviousDay.length > 0 && (
+                {backlogCount > 0 && (
                     <View style={styles.backlogNotice}>
                         <Text style={styles.backlogText}>
-                            ⚠️ Có {plan.backlogFromPreviousDay.length} việc từ hôm qua chưa làm
+                            ⚠️ Có {backlogCount} việc từ hôm qua chưa làm
                         </Text>
                     </View>
                 )}
@@ -253,160 +320,152 @@ export default function HomeScreen() {
                         <TextInput
                             style={styles.modalInput}
                             multiline
+                            placeholder="Ghi lại điều gì đó về ngày hôm nay..."
+                            placeholderTextColor="rgba(93,64,55,0.4)"
                             value={editorText}
                             onChangeText={setEditorText}
-                            placeholder="Hôm nay của bạn thế nào?"
+                            textAlignVertical="top"
+                            autoFocus
                         />
-                        <View style={styles.modalButtons}>
-                            <TouchableOpacity
-                                style={[styles.modalBtn, styles.modalBtnCancel]}
-                                onPress={() => setShowEditor(false)}
-                            >
-                                <Text style={styles.modalBtnText}>Hủy</Text>
+                        <View style={styles.modalActions}>
+                            <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowEditor(false)}>
+                                <Text style={styles.cancelBtnText}>Hủy</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[styles.modalBtn, styles.modalBtnSave]}
-                                onPress={handleSaveEditor}
-                            >
-                                <Text style={[styles.modalBtnText, { color: '#FFF' }]}>Lưu</Text>
+                            <TouchableOpacity style={styles.saveBtn} onPress={() => void handleSaveEditor()}>
+                                <Text style={styles.saveBtnText}>Lưu</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
                 </View>
             </Modal>
 
+            <TouchableOpacity
+                style={[styles.fab, { bottom: 90 + insets.bottom }]}
+                activeOpacity={0.8}
+                onPress={handleOpenEditor}
+            >
+                <MaterialIcons name="edit-note" size={28} color="#FFF" />
+                {manualContent.length > 0 && <View style={styles.fabDot} />}
+            </TouchableOpacity>
+
+            <FloatingEventStack />
+
+            <RewardCelebrationModal
+                visible={!!grantedRewards}
+                rewards={grantedRewards}
+                onClose={() => setGrantedRewards(null)}
+            />
+
             <PenaltyModal
                 visible={showPenaltyModal}
                 penalties={user?.pendingPenalties || []}
-                onClose={() => setShowPenaltyModal(false)}
+                onClose={() => {
+                    setShowPenaltyModal(false);
+                    void refreshUser();
+                }}
             />
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: COLORS.warmBg,
-    },
-    centered: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: COLORS.warmBg,
-    },
-    statsRow: {
-        flexDirection: 'row',
-        paddingHorizontal: 20,
-        gap: 12,
-        marginBottom: 16,
-    },
+    container: { flex: 1, backgroundColor: COLORS.warmBg },
+    centered: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.warmBg },
+    statsRow: { flexDirection: 'row', paddingHorizontal: 24, marginBottom: 12, gap: 12 },
     statBox: {
         flex: 1,
-        backgroundColor: COLORS.clayCard,
-        borderRadius: 16,
-        padding: 14,
         alignItems: 'center',
-        elevation: 2,
+        borderRadius: 16,
+        paddingVertical: 12,
+        borderWidth: 1,
+        shadowOffset: { width: 3, height: 3 },
+        shadowOpacity: 0.2,
+        shadowRadius: 5,
+        elevation: 4,
     },
-    streakBox: {
-        borderLeftWidth: 4,
-        borderLeftColor: COLORS.clayAccent1,
-    },
-    completedBox: {
-        borderLeftWidth: 4,
-        borderLeftColor: '#22C55E',
-    },
-    statValue: {
-        fontSize: 22,
-        fontWeight: 'bold',
-    },
-    statLabel: {
-        fontSize: 12,
-        color: COLORS.clayText,
-        opacity: 0.7,
-        marginTop: 2,
-    },
-    progressSection: {
-        paddingHorizontal: 20,
-        marginBottom: 16,
-    },
+    streakBox: { backgroundColor: '#FFF0EE', borderColor: '#FBCFC8', shadowColor: COLORS.clayAccent1 },
+    completedBox: { backgroundColor: '#EEFBF3', borderColor: '#B5E8C8', shadowColor: '#22C55E' },
+    statValue: { fontSize: 20, fontWeight: 'bold' },
+    statLabel: { fontSize: 11, color: COLORS.clayText, opacity: 0.6, marginTop: 2, fontWeight: '600' },
+    progressSection: { paddingHorizontal: 24, marginBottom: 20 },
     progressTrack: {
-        height: 10,
-        backgroundColor: 'rgba(255,255,255,0.4)',
-        borderRadius: 5,
-        overflow: 'hidden',
+        height: 12,
+        backgroundColor: COLORS.clayInset,
+        borderRadius: 6,
+        padding: 2,
+        borderWidth: 1,
+        borderColor: 'rgba(237, 113, 113, 0.5)',
     },
-    progressFill: {
-        height: '100%',
-        backgroundColor: '#22C55E',
-        borderRadius: 5,
-    },
+    progressFill: { height: '100%', backgroundColor: COLORS.clayAccent1, borderRadius: 4, overflow: 'hidden' },
     progressShine: {
         position: 'absolute',
         top: 0,
         left: 0,
         right: 0,
-        height: '50%',
+        height: '40%',
         backgroundColor: 'rgba(255,255,255,0.3)',
     },
     backlogNotice: {
-        backgroundColor: '#FEF3C7',
+        backgroundColor: 'rgba(255,255,255,0.5)',
+        padding: 12,
         marginHorizontal: 20,
-        padding: 12,
-        borderRadius: 12,
         marginTop: 8,
-    },
-    backlogText: {
-        fontSize: 13,
-        color: '#92400E',
-        fontWeight: '600',
-    },
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'center',
-        padding: 20,
-    },
-    modalContent: {
-        backgroundColor: '#FFF',
-        borderRadius: 20,
-        padding: 20,
-    },
-    modalTitle: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        marginBottom: 12,
-        color: COLORS.clayText,
-    },
-    modalInput: {
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
+        marginBottom: 16,
         borderRadius: 12,
-        padding: 12,
-        height: 120,
-        textAlignVertical: 'top',
+        borderWidth: 1,
+        borderColor: 'rgba(255,202,40,0.3)',
+    },
+    backlogText: { color: COLORS.clayText, textAlign: 'center', fontSize: 13 },
+    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+    modalContent: {
+        backgroundColor: COLORS.warmBg,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        padding: 24,
+        minHeight: 300,
+    },
+    modalTitle: { fontSize: 20, fontWeight: 'bold', color: COLORS.clayText, marginBottom: 16 },
+    modalInput: {
+        backgroundColor: 'rgba(255,255,255,0.6)',
+        borderRadius: 16,
+        padding: 14,
+        fontSize: 14,
+        color: COLORS.clayText,
+        minHeight: 150,
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.5)',
         marginBottom: 16,
     },
-    modalButtons: {
-        flexDirection: 'row',
-        justifyContent: 'flex-end',
-        gap: 12,
-    },
-    modalBtn: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 8,
-    },
-    modalBtnCancel: {
-        backgroundColor: '#F1F5F9',
-    },
-    modalBtnSave: {
+    modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
+    cancelBtn: { paddingVertical: 10, paddingHorizontal: 20, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.5)' },
+    cancelBtnText: { color: COLORS.clayText, fontWeight: '600' },
+    saveBtn: { paddingVertical: 10, paddingHorizontal: 20, borderRadius: 12, backgroundColor: COLORS.clayAccent2 },
+    saveBtnText: { color: '#FFF', fontWeight: '600' },
+    fab: {
+        position: 'absolute',
+        left: 20,
+        width: 56,
+        height: 56,
+        borderRadius: 28,
         backgroundColor: COLORS.clayAccent2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        shadowColor: COLORS.clayAccent2,
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.35,
+        shadowRadius: 10,
+        elevation: 8,
+        zIndex: 100,
     },
-    modalBtnText: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: COLORS.clayText,
+    fabDot: {
+        position: 'absolute',
+        top: 8,
+        right: 8,
+        width: 10,
+        height: 10,
+        borderRadius: 5,
+        backgroundColor: '#4ADE80',
+        borderWidth: 2,
+        borderColor: '#FFF',
     },
 });

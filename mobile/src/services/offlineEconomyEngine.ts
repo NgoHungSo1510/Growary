@@ -2,11 +2,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
     getCachedSnapshot,
     setCachedSnapshot,
+    recordPendingDelta,
+    clearPendingDelta,
+    getPendingDeltasSummary,
     SNAPSHOT_KEYS,
 } from './offlineSnapshotStore';
 import { enqueueOfflineAction } from './offlineSyncService';
 import { cancelTaskNotificationsOnComplete } from './notifications';
 import { DailyPlan, DailyTask, PenaltyConfig, User } from '../types';
+
+export { clearPendingDelta };
 
 export const PASS_TASK_XP = 12;
 export const PASS_TASK_XP_DAILY_CAP = 10;
@@ -19,25 +24,11 @@ export interface OptimisticTaskRewards {
     attackPointsAdded: number;
 }
 
-interface PendingDeltaItem {
-    coins: number;
-    xp: number;
-    timestamp: number;
-}
-
-const pendingDeltas = new Map<string, PendingDeltaItem>();
-
 /**
  * Returns sum of all currently un-synced currency deltas (RV-01).
  */
 export function getPendingCurrencyDeltas(): { coins: number; xp: number } {
-    let coins = 0;
-    let xp = 0;
-    for (const delta of pendingDeltas.values()) {
-        coins += delta.coins;
-        xp += delta.xp;
-    }
-    return { coins, xp };
+    return getPendingDeltasSummary();
 }
 
 /**
@@ -113,29 +104,53 @@ export async function applyOfflineTaskCompletion(params: {
     const finalXp = Math.max(1, Math.floor(baseXp * penaltyMultiplier));
     const attackPointsAdded = finalXp;
 
+    // Merge with cached plan so fields like backlogFromPreviousDay, date, user are never lost
+    const cachedPlan = await getCachedSnapshot<DailyPlan>(SNAPSHOT_KEYS.TODAY_PLAN);
+    const basePlan: DailyPlan = {
+        ...(cachedPlan || {}),
+        ...plan,
+        backlogFromPreviousDay: Array.isArray(plan.backlogFromPreviousDay)
+            ? plan.backlogFromPreviousDay
+            : Array.isArray(cachedPlan?.backlogFromPreviousDay)
+            ? cachedPlan.backlogFromPreviousDay
+            : [],
+    };
+
     // Update DailyPlan
-    const nextTasks = [...plan.tasks];
+    const nextTasks = [...basePlan.tasks];
     nextTasks[taskIndex] = {
         ...task,
         isCompleted: true,
         completedAt: now.toISOString(),
     };
     const updatedPlan: DailyPlan = {
-        ...plan,
+        ...basePlan,
         tasks: nextTasks,
     };
     await setCachedSnapshot(SNAPSHOT_KEYS.TODAY_PLAN, updatedPlan);
 
-    // Update User profile snapshot
+    // Update User profile snapshot (sync both snapshot store & AuthContext cache)
     let updatedUser = await getCachedSnapshot<User>(SNAPSHOT_KEYS.USER_PROFILE);
+    if (!updatedUser) {
+        try {
+            const rawAuthUser = await AsyncStorage.getItem('cachedUserProfile');
+            if (rawAuthUser) {
+                updatedUser = JSON.parse(rawAuthUser) as User;
+            }
+        } catch {
+            // ignore
+        }
+    }
     if (updatedUser) {
         updatedUser = {
             ...updatedUser,
             coins: (updatedUser.coins || 0) + finalCoins,
+            xp: (updatedUser.xp || 0) + finalXp,
             currentPoints: (updatedUser.currentPoints || 0) + finalXp,
             totalPointsEarned: (updatedUser.totalPointsEarned || 0) + finalXp,
         };
         await setCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE, updatedUser);
+        await AsyncStorage.setItem('cachedUserProfile', JSON.stringify(updatedUser)).catch(() => {});
     }
 
     // Update Boss attack points snapshot
@@ -167,28 +182,44 @@ export async function applyOfflineTaskCompletion(params: {
         }
     }
 
-    // Manage proof image under separate storage key (RV-07)
+    // RV-07: Store proof image under a separate key ONLY if safe size & <= 5 pending proofs.
+    // Never embed raw base64 inside the queue JSON! If storage fails or exceeds cap,
+    // gracefully fall back to timestamp-only confirmation so the task is never marked late.
     const idempotencyKey = `idem_task_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-    if (proofImageBase64) {
-        const proofKey = `@growary:offline_proof:${userId || 'default'}:${idempotencyKey}`;
-        await AsyncStorage.setItem(proofKey, proofImageBase64).catch(() => {});
+    const MAX_OFFLINE_PROOF_CHARS = 350_000;
+    const MAX_PENDING_PROOFS = 5;
+    let proofStorageKey: string | undefined;
+
+    if (proofImageBase64 && proofImageBase64.length <= MAX_OFFLINE_PROOF_CHARS) {
+        try {
+            const allKeys = await AsyncStorage.getAllKeys();
+            const existingProofs = allKeys.filter((k) => k.startsWith('@growary:offline_proof:'));
+            if (existingProofs.length < MAX_PENDING_PROOFS) {
+                const candidateKey = `@growary:offline_proof:${userId || 'default'}:${idempotencyKey}`;
+                await AsyncStorage.setItem(candidateKey, proofImageBase64);
+                proofStorageKey = candidateKey;
+            }
+        } catch {
+            // Gracefully skip image cache on storage error; completion timestamp is still preserved
+            proofStorageKey = undefined;
+        }
     }
 
     // Record pending delta
-    pendingDeltas.set(idempotencyKey, {
+    recordPendingDelta(idempotencyKey, {
         coins: finalCoins,
         xp: finalXp,
-        timestamp: Date.now(),
     });
 
-    // Enqueue offline action
+    // Enqueue offline action (timestamp preserved in clientTimestamp for late-penalty check)
     await enqueueOfflineAction({
         type: 'COMPLETE_TASK',
         idempotencyKey,
         payload: {
-            planId: plan._id,
+            planId: basePlan._id,
             taskIndex,
-            proofImageBase64,
+            ...(proofStorageKey ? { proofStorageKey } : {}),
+            completedAt: now.toISOString(),
         },
         userId,
     });
