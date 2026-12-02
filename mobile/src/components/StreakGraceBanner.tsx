@@ -82,6 +82,9 @@ export const StreakGraceBanner: React.FC<StreakGraceBannerProps> = React.memo(({
                                     streakGracePeriod: false,
                                     streakRescueDeadline: null,
                                     missedStreakDate: null,
+                                    streakShieldInfo: info
+                                        ? { ...info, inRescueWindow: false, rescueDeadline: null }
+                                        : undefined,
                                 });
                                 await onStreakUpdated?.();
                                 Alert.alert('Thành công', res.message || `Đã giữ chuỗi ${res.currentStreak} ngày!`);
@@ -119,6 +122,9 @@ export const StreakGraceBanner: React.FC<StreakGraceBannerProps> = React.memo(({
                                     streakGracePeriod: false,
                                     streakRescueDeadline: null,
                                     missedStreakDate: null,
+                                    streakShieldInfo: info
+                                        ? { ...info, inRescueWindow: false, rescueDeadline: null, rescueCost: 0 }
+                                        : undefined,
                                 });
                                 await onStreakUpdated?.();
                             } catch {
