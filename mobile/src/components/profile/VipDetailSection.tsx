@@ -10,19 +10,29 @@ interface VipDetailSectionProps {
 
 export const VipDetailSection: React.FC<VipDetailSectionProps> = ({ vipResponse }) => {
     const [showVipTiers, setShowVipTiers] = useState(false);
+    const { currentTier, totalCoinsSpent, monthlySpending, pendingCashback } = vipResponse.status;
+    const discount = currentTier.discountPercent ?? 0;
 
     return (
         <View style={styles.vipDetailContainer}>
-            <Text style={styles.sectionHeading}>Quyền lợi hiện tại:</Text>
+            <Text style={styles.sectionHeading}>Quyền lợi & Chi tiêu VIP:</Text>
             <View style={styles.benefitsBox}>
                 <Text style={styles.benefitRow}>
-                    • Cashback <Text style={styles.highlightText}>{vipResponse.status.currentTier.cashbackPercent}%</Text> / tháng
+                    • Hoàn tiền cuối tháng: <Text style={styles.highlightText}>{currentTier.cashbackPercent}%</Text>
+                </Text>
+                {discount > 0 && (
+                    <Text style={styles.benefitRow}>
+                        • Chiết khấu mua hàng: <Text style={styles.highlightText}>-{discount}%</Text>
+                    </Text>
+                )}
+                <Text style={styles.benefitRow}>
+                    • Coin đã tiêu tháng này: <Text style={styles.highlightText}>{(monthlySpending || 0).toLocaleString()} coins</Text>
                 </Text>
                 <Text style={styles.benefitRow}>
-                    • Chiết khấu <Text style={styles.highlightText}>{vipResponse.status.currentTier.discountPercent}%</Text> mỗi lần mua
+                    • Tổng coin đã tiêu: <Text style={styles.highlightText}>{(totalCoinsSpent || 0).toLocaleString()} coins</Text>
                 </Text>
                 <Text style={styles.benefitRow}>
-                    • Tháng này đang tích: <Text style={styles.highlightText}>{vipResponse.status.pendingCashback.toLocaleString()} coins</Text>
+                    • Hoàn tiền chờ nhận: <Text style={styles.highlightText}>{(pendingCashback || 0).toLocaleString()} coins</Text>
                 </Text>
             </View>
 

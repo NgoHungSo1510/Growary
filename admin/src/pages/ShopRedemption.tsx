@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { adminApi } from '../services/api';
 import { approvalService } from '../services/approvalService';
-import type { Reward, Voucher } from '../types';
+import type { Reward, Voucher, VipTierInfo } from '../types';
 import { VipConfigTab, VoucherRedeemTab, RewardFormModal, ShopEventTab } from '../components/shop';
 import { AutoApproveConfigBar, AutoApprovedReviewTab } from '../components/approval';
 
@@ -23,7 +23,7 @@ export default function ShopRedemption() {
     const [editReward, setEditReward] = useState<Reward | null>(null);
     const [showCreate, setShowCreate] = useState(false);
     const [error, setError] = useState('');
-    const [vipTiers, setVipTiers] = useState<any[]>([]);
+    const [vipTiers, setVipTiers] = useState<VipTierInfo[]>([]);
 
     useEffect(() => {
         const paramTab = searchParams.get('tab') as ShopTab | null;
@@ -70,30 +70,31 @@ export default function ShopRedemption() {
         try {
             const res = await adminApi.getVipConfig();
             
-            const defaultTiers = [
-                { tier: 0,  minSpending: 0, name: 'Lữ Khách', cashbackPercent: 0, color: '#9E9E9E', icon: '🚶' },
-                { tier: 1,  minSpending: 30000, name: 'Thương Nhân', cashbackPercent: 1, color: '#8D6E63', icon: '💼' },
-                { tier: 2,  minSpending: 80000, name: 'Thương Nhân Giàu', cashbackPercent: 2, color: '#795548', icon: '💰' },
-                { tier: 3,  minSpending: 150000, name: 'Hào Phú', cashbackPercent: 3, color: '#78909C', icon: '🎩' },
-                { tier: 4,  minSpending: 250000, name: 'Quý Tộc', cashbackPercent: 5, color: '#90A4AE', icon: '🏅' },
-                { tier: 5,  minSpending: 370000, name: 'Bá Tước', cashbackPercent: 6, color: '#FFD54F', icon: '🥉' },
-                { tier: 6,  minSpending: 500000, name: 'Hầu Tước', cashbackPercent: 8, color: '#FFC107', icon: '🥈' },
-                { tier: 7,  minSpending: 640000, name: 'Công Tước', cashbackPercent: 10, color: '#00BCD4', icon: '🥇' },
-                { tier: 8,  minSpending: 780000, name: 'Vương Tôn', cashbackPercent: 12, color: '#26C6DA', icon: '🌟' },
-                { tier: 9,  minSpending: 870000, name: 'Lãnh Chúa', cashbackPercent: 14, color: '#E91E63', icon: '🏰' },
-                { tier: 10, minSpending: 940000, name: 'Hoàng Thân', cashbackPercent: 17, color: '#AB47BC', icon: '👑' },
-                { tier: 11, minSpending: 1000000, name: 'Hoàng Gia', cashbackPercent: 20, color: '#F9A825', icon: '💎' },
+            const defaultTiers: VipTierInfo[] = [
+                { tier: 0,  minSpending: 0, name: 'Lữ Khách', cashbackPercent: 0, discountPercent: 0, color: '#9E9E9E', icon: '🚶' },
+                { tier: 1,  minSpending: 30000, name: 'Thương Nhân', cashbackPercent: 1, discountPercent: 0, color: '#8D6E63', icon: '💼' },
+                { tier: 2,  minSpending: 80000, name: 'Thương Nhân Giàu', cashbackPercent: 2, discountPercent: 0, color: '#795548', icon: '💰' },
+                { tier: 3,  minSpending: 150000, name: 'Hào Phú', cashbackPercent: 3, discountPercent: 0, color: '#78909C', icon: '🎩' },
+                { tier: 4,  minSpending: 250000, name: 'Quý Tộc', cashbackPercent: 5, discountPercent: 0, color: '#90A4AE', icon: '🏅' },
+                { tier: 5,  minSpending: 370000, name: 'Bá Tước', cashbackPercent: 6, discountPercent: 0, color: '#FFD54F', icon: '🥉' },
+                { tier: 6,  minSpending: 500000, name: 'Hầu Tước', cashbackPercent: 8, discountPercent: 0, color: '#FFC107', icon: '🥈' },
+                { tier: 7,  minSpending: 640000, name: 'Công Tước', cashbackPercent: 10, discountPercent: 0, color: '#00BCD4', icon: '🥇' },
+                { tier: 8,  minSpending: 780000, name: 'Vương Tôn', cashbackPercent: 12, discountPercent: 0, color: '#26C6DA', icon: '🌟' },
+                { tier: 9,  minSpending: 870000, name: 'Lãnh Chúa', cashbackPercent: 14, discountPercent: 0, color: '#E91E63', icon: '🏰' },
+                { tier: 10, minSpending: 940000, name: 'Hoàng Thân', cashbackPercent: 17, discountPercent: 0, color: '#AB47BC', icon: '👑' },
+                { tier: 11, minSpending: 1000000, name: 'Hoàng Gia', cashbackPercent: 20, discountPercent: 0, color: '#F9A825', icon: '💎' },
             ];
 
             if (res && res.tiers && res.tiers.length > 0) {
-                // Merge DB config with defaults to ensure missing fields (color, icon) are filled
-                const merged = res.tiers.map((t: any, index: number) => {
+                // Merge DB config with defaults to ensure missing fields (color, icon, discountPercent) are filled
+                const merged = (res.tiers as Partial<VipTierInfo>[]).map((t, index) => {
                     const dt = defaultTiers[index] || defaultTiers[0];
                     return {
                         tier: t.tier ?? dt.tier,
                         name: t.name ?? dt.name,
                         minSpending: t.minSpending ?? dt.minSpending,
                         cashbackPercent: t.cashbackPercent ?? dt.cashbackPercent,
+                        discountPercent: t.discountPercent ?? dt.discountPercent,
                         color: (t.color && t.color.startsWith('#')) ? t.color : dt.color,
                         icon: (t.icon && t.icon.trim() !== '') ? t.icon : dt.icon,
                     };
@@ -102,7 +103,7 @@ export default function ShopRedemption() {
             } else {
                 setVipTiers(defaultTiers);
             }
-        } catch (e: any) {
+        } catch (e: unknown) {
             console.error(e);
         }
     }, []);

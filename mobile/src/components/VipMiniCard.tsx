@@ -25,7 +25,14 @@ const getContrastColor = (hexcolor: string) => {
 };
 
 export const VipMiniCard: React.FC<Props> = ({ vipStatus, onDetailPress }) => {
-  const { currentTier, nextTier, totalCoinsSpent, coinsToNextTier } = vipStatus;
+  const {
+    currentTier,
+    nextTier,
+    totalCoinsSpent,
+    monthlySpending,
+    pendingCashback,
+    coinsToNextTier,
+  } = vipStatus;
 
   // Progress tính từ tier trước đến tier tiếp theo (chính xác hơn)
   const prevTierMin = currentTier.minSpending;
@@ -33,7 +40,9 @@ export const VipMiniCard: React.FC<Props> = ({ vipStatus, onDetailPress }) => {
   const range = nextTierMin - prevTierMin;
   const progress = range > 0 ? Math.min(1, (totalCoinsSpent - prevTierMin) / range) : 1;
 
-  const hasBenefits = currentTier.tier > 0;
+  const discount = currentTier.discountPercent ?? 0;
+  const cashback = currentTier.cashbackPercent ?? 0;
+  const hasBenefits = currentTier.tier > 0 || discount > 0 || cashback > 0;
   
   const textColor = getContrastColor(currentTier.color);
   const isDarkText = textColor === '#1A2235';
@@ -57,12 +66,21 @@ export const VipMiniCard: React.FC<Props> = ({ vipStatus, onDetailPress }) => {
         )}
       </View>
 
-      {/* Chỉ hiện benefits khi tier > 0 */}
+      {/* Chỉ hiện benefits khi tier > 0 hoặc có quyền lợi cấu hình */}
       {hasBenefits && (
         <Text style={[styles.benefits, { color: benefitColor }]}>
-          -{currentTier.discountPercent}% Mua hàng • +{currentTier.cashbackPercent}% Hoàn cuối tháng
+          {discount > 0 ? `-${discount}% Mua hàng • ` : ''}+{cashback}% Hoàn cuối tháng
         </Text>
       )}
+
+      <View style={styles.statsRow}>
+        <Text style={[styles.statText, { color: secondaryTextColor }]}>
+          Tháng này: <Text style={[styles.statBold, { color: textColor }]}>{(monthlySpending || 0).toLocaleString()} G</Text>
+        </Text>
+        <Text style={[styles.statText, { color: secondaryTextColor }]}>
+          Chờ hoàn: <Text style={[styles.statBold, { color: textColor }]}>+{(pendingCashback || 0).toLocaleString()} G</Text>
+        </Text>
+      </View>
 
       {nextTier ? (
         <View style={styles.progressContainer}>
@@ -79,20 +97,22 @@ export const VipMiniCard: React.FC<Props> = ({ vipStatus, onDetailPress }) => {
           </View>
           <View style={styles.progressLabels}>
             <Text style={[styles.progressSpent, { color: secondaryTextColor }]}>
-              {totalCoinsSpent.toLocaleString()} coins
+              Tổng đã tiêu: {(totalCoinsSpent || 0).toLocaleString()} G
             </Text>
             <Text style={[styles.progressTarget, { color: secondaryTextColor }]}>
-              {nextTier.minSpending.toLocaleString()}
+              {nextTier.minSpending.toLocaleString()} G
             </Text>
           </View>
           <Text style={[styles.progressText, { color: secondaryTextColor }]}>
-            Tiêu thêm <Text style={{ color: textColor, fontWeight: '700' }}>
-              {coinsToNextTier?.toLocaleString()}
-            </Text> coins để lên <Text style={{ color: textColor, fontWeight: '700' }}>{nextTier.name}</Text>
+            Tiêu thêm <Text style={[styles.statBold, { color: textColor }]}>
+              {(coinsToNextTier ?? 0).toLocaleString()}
+            </Text> coins để lên <Text style={[styles.statBold, { color: textColor }]}>{nextTier.name}</Text>
           </Text>
         </View>
       ) : (
-        <Text style={[styles.maxTierText, { color: textColor }]}>🏆 Đã đạt cấp cao nhất!</Text>
+        <Text style={[styles.maxTierText, { color: textColor }]}>
+          🏆 Đã đạt cấp cao nhất! • Tổng đã tiêu: {(totalCoinsSpent || 0).toLocaleString()} G
+        </Text>
       )}
     </View>
   );
@@ -127,9 +147,16 @@ const styles = StyleSheet.create({
   benefits: {
     fontSize: 11,
     fontWeight: '600',
-    marginBottom: 10,
+    marginBottom: 6,
     marginTop: 2,
   },
+  statsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  statText: { fontSize: 11 },
+  statBold: { fontWeight: '700' },
   progressContainer: { marginTop: 8 },
   progressBar: {
     height: 6,

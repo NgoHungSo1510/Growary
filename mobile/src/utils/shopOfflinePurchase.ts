@@ -1,6 +1,7 @@
 import { Reward, Voucher, VipStatus, InventoryItem, User } from '../types';
 import { CouponItem } from '../components/shop/CouponsSelectModal';
 import {
+    getCachedSnapshot,
     setCachedSnapshot,
     SNAPSHOT_KEYS,
 } from '../services/offlineSnapshotStore';
@@ -45,6 +46,10 @@ export async function executeOfflineShopPurchase(
     let baseCost = reward.pointCost;
     if (activeEventDiscountPct > 0) {
         baseCost = Math.floor(baseCost * (1 - activeEventDiscountPct / 100));
+    }
+    const vipDiscountPct = currentVipStatus?.currentTier?.discountPercent ?? 0;
+    if (vipDiscountPct > 0 && baseCost > 0) {
+        baseCost = Math.max(1, Math.ceil(baseCost * (1 - Math.min(100, vipDiscountPct) / 100)));
     }
 
     const shippingFee = reward.shippingFee ?? 15000;
@@ -99,10 +104,18 @@ export async function executeOfflineShopPurchase(
 
     let updatedVipStatus: VipStatus | null = null;
     if (currentVipStatus) {
+        const nextTotalSpent = (currentVipStatus.totalCoinsSpent || 0) + grossSpending;
+        const cashbackPct = currentVipStatus.currentTier?.cashbackPercent ?? 0;
+        const addedCashback = Math.floor((finalPrice * cashbackPct) / 100);
+        const nextCoinsToNextTier = currentVipStatus.nextTier
+            ? Math.max(0, currentVipStatus.nextTier.minSpending - nextTotalSpent)
+            : null;
         updatedVipStatus = {
             ...currentVipStatus,
-            totalCoinsSpent: (currentVipStatus.totalCoinsSpent || 0) + grossSpending,
+            totalCoinsSpent: nextTotalSpent,
             monthlySpending: (currentVipStatus.monthlySpending || 0) + grossSpending,
+            pendingCashback: (currentVipStatus.pendingCashback || 0) + addedCashback,
+            coinsToNextTier: nextCoinsToNextTier,
         };
     }
 
@@ -121,12 +134,26 @@ export async function executeOfflineShopPurchase(
 
     const updatedVouchers = [createdVoucher, ...currentVouchers];
 
-    await setCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE, updatedUser);
-    await setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, {
-        inventory: updatedInventory,
-        vouchers: updatedVouchers,
-        vipStatus: updatedVipStatus,
-    });
+    const [prevInvSnap, prevShopSnap] = await Promise.all([
+        getCachedSnapshot<Record<string, unknown>>(SNAPSHOT_KEYS.INVENTORY),
+        getCachedSnapshot<{ rewards?: Reward[]; vipStatus?: VipStatus | null } & Record<string, unknown>>(
+            SNAPSHOT_KEYS.SHOP_DATA
+        ),
+    ]);
+
+    await Promise.all([
+        setCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE, updatedUser),
+        setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, {
+            ...(prevInvSnap || {}),
+            inventory: updatedInventory,
+            vouchers: updatedVouchers,
+        }),
+        setCachedSnapshot(SNAPSHOT_KEYS.SHOP_DATA, {
+            ...(prevShopSnap || {}),
+            rewards: prevShopSnap?.rewards || [],
+            vipStatus: updatedVipStatus,
+        }),
+    ]);
 
     await enqueueOfflineAction({
         type: 'PURCHASE_REWARD',

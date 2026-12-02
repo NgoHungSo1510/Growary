@@ -3,6 +3,10 @@ import { apiService } from '../services/api';
 import { Reward, Voucher, VipStatus } from '../types';
 import { getErrorMessage, showApiError } from '../utils/errorHandler';
 
+/**
+ * Hook quản lý dữ liệu Cửa hàng (danh sách phần thưởng, voucher, trạng thái VIP) và thao tác đổi quà.
+ * @returns State shop và các hàm làm mới, đổi quà, sử dụng voucher
+ */
 export function useShop() {
     const [rewards, setRewards] = useState<Reward[]>([]);
     const [vouchers, setVouchers] = useState<Voucher[]>([]);
@@ -26,8 +30,8 @@ export function useShop() {
             if (voucherData.status === 'fulfilled' && voucherData.value?.vouchers) {
                 setVouchers(voucherData.value.vouchers);
             }
-            if (vipData.status === 'fulfilled' && vipData.value) {
-                setVipStatus(vipData.value);
+            if (vipData.status === 'fulfilled' && vipData.value?.status) {
+                setVipStatus(vipData.value.status);
             }
         } catch (err: unknown) {
             const msg = getErrorMessage(err);

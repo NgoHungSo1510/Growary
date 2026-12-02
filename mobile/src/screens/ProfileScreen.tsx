@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { APP_VERSION } from '../config';
 import {
     View,
@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import { useAuth } from '../context/AuthContext';
@@ -41,21 +41,38 @@ export default function ProfileScreen({ route }: any) {
     const levelTitle =
         level >= 10 ? 'Master' : level >= 5 ? 'Adventurer' : 'Beginner';
 
-    React.useEffect(() => {
-        apiService.getVipStatus()
-            .then(data => setVipResponse(data))
-            .catch(console.error);
+    useFocusEffect(
+        useCallback(() => {
+            let isActive = true;
 
-        apiService.getMyBossCollections()
-            .then((data: any) => {
-                if (data?.collections && Array.isArray(data.collections)) {
-                    const unlocked = data.collections.reduce((sum: number, c: any) => sum + (c.userProgress?.unlockedCount || 0), 0);
-                    const total = data.collections.reduce((sum: number, c: any) => sum + (c.userProgress?.totalCount || 0), 0);
-                    setBossStats({ unlocked, total });
-                }
-            })
-            .catch(() => undefined);
-    }, []);
+            apiService.getVipStatus()
+                .then((data) => {
+                    if (isActive) setVipResponse(data);
+                })
+                .catch(console.error);
+
+            apiService.getMyBossCollections()
+                .then((data: { collections?: Array<{ userProgress?: { unlockedCount?: number; totalCount?: number } }> }) => {
+                    if (!isActive) return;
+                    if (data?.collections && Array.isArray(data.collections)) {
+                        const unlocked = data.collections.reduce(
+                            (sum, c) => sum + (c.userProgress?.unlockedCount || 0),
+                            0
+                        );
+                        const total = data.collections.reduce(
+                            (sum, c) => sum + (c.userProgress?.totalCount || 0),
+                            0
+                        );
+                        setBossStats({ unlocked, total });
+                    }
+                })
+                .catch(() => undefined);
+
+            return () => {
+                isActive = false;
+            };
+        }, [])
+    );
 
     const handleLogout = () => {
         Alert.alert('Đăng xuất', 'Bạn có chắc muốn đăng xuất?', [
