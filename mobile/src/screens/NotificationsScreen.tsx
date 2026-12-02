@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     View,
     Text,
@@ -23,11 +23,19 @@ import { COLORS } from '../theme';
 
 type FilterTab = 'all' | 'reward' | 'system';
 
+const SYSTEM_TYPES_QUERY = 'system,approval,event,penalty';
+
 const FILTER_TABS: Array<{ key: FilterTab; label: string }> = [
     { key: 'all', label: 'Tất cả' },
     { key: 'reward', label: '🎁 Nhận thưởng' },
     { key: 'system', label: '🔔 Hệ thống' },
 ];
+
+const getTypeFilterParam = (tab: FilterTab): string | undefined => {
+    if (tab === 'reward') return 'reward';
+    if (tab === 'system') return SYSTEM_TYPES_QUERY;
+    return undefined;
+};
 
 const getIconForType = (type: AccountNotificationItem['type']): keyof typeof MaterialIcons.glyphMap => {
     switch (type) {
@@ -61,19 +69,23 @@ export default function NotificationsScreen() {
     const [loading, setLoading] = useState(() => !getCachedSnapshotSync<AccountNotificationItem[]>(SNAPSHOT_KEYS.NOTIFICATIONS));
     const [loadingMore, setLoadingMore] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
+    const activeTabRef = useRef<FilterTab>('all');
+    const requestSeqRef = useRef(0);
 
     const loadPage = useCallback(async (targetPage: number, tab: FilterTab, append: boolean) => {
+        const reqSeq = ++requestSeqRef.current;
         try {
             if (targetPage === 1 && !append && tab === 'all') {
                 const cached = await getCachedSnapshot<AccountNotificationItem[]>(SNAPSHOT_KEYS.NOTIFICATIONS);
+                if (reqSeq !== requestSeqRef.current || activeTabRef.current !== tab) return;
                 if (cached?.length) {
                     setNotifications((prev) => (prev.length > 0 ? prev : cached));
                     setLoading(false);
                 }
             }
-            const typeParam = tab === 'reward' ? 'reward' : undefined;
-            const limitParam = tab === 'system' ? 50 : 20;
-            const data = await apiService.getNotifications(targetPage, limitParam, typeParam);
+            const data = await apiService.getNotifications(targetPage, 20, getTypeFilterParam(tab));
+            if (reqSeq !== requestSeqRef.current || activeTabRef.current !== tab) return;
+
             const incoming = data.notifications ?? [];
             setPage(data.currentPage ?? targetPage);
             setTotalPages(data.totalPages ?? 1);
@@ -85,17 +97,41 @@ export default function NotificationsScreen() {
                 void refreshUnreadCount();
             }
         } catch (error) {
-            console.error('Failed to load notifications', error);
+            if (reqSeq === requestSeqRef.current) {
+                console.error('Failed to load notifications', error);
+            }
         } finally {
-            setLoading(false);
-            setRefreshing(false);
-            setLoadingMore(false);
+            if (reqSeq === requestSeqRef.current) {
+                setLoading(false);
+                setRefreshing(false);
+                setLoadingMore(false);
+            }
         }
     }, [refreshUnreadCount]);
 
     useEffect(() => {
-        setLoading(notifications.length === 0);
+        activeTabRef.current = activeTab;
+        if (activeTab === 'all') {
+            const cached = getCachedSnapshotSync<AccountNotificationItem[]>(SNAPSHOT_KEYS.NOTIFICATIONS);
+            if (cached?.length) {
+                setNotifications(cached);
+                setLoading(false);
+            } else {
+                setNotifications([]);
+                setLoading(true);
+            }
+        } else {
+            setNotifications([]);
+            setLoading(true);
+        }
+        setPage(1);
+        setTotalPages(1);
         void loadPage(1, activeTab, false);
+    }, [activeTab, loadPage]);
+
+    const handleTabChange = useCallback((nextTab: FilterTab) => {
+        if (nextTab === activeTab) return;
+        setActiveTab(nextTab);
     }, [activeTab]);
 
     const handleRefresh = useCallback(() => {
@@ -109,13 +145,19 @@ export default function NotificationsScreen() {
         void loadPage(page + 1, activeTab, true);
     }, [activeTab, loadPage, loadingMore, page, totalPages]);
 
+    const updateNotificationSnapshot = useCallback(async (targetId: string | 'all') => {
+        const cached = await getCachedSnapshot<AccountNotificationItem[]>(SNAPSHOT_KEYS.NOTIFICATIONS);
+        if (!cached?.length) return;
+        const updated = cached.map((n) =>
+            targetId === 'all' || n._id === targetId ? { ...n, isRead: true } : n
+        );
+        await setCachedSnapshot(SNAPSHOT_KEYS.NOTIFICATIONS, updated);
+    }, []);
+
     const handleMarkAsRead = async (id: string, isRead: boolean) => {
         if (isRead) return;
-        setNotifications((prev) => {
-            const next = prev.map((n) => (n._id === id ? { ...n, isRead: true } : n));
-            if (activeTab === 'all') void setCachedSnapshot(SNAPSHOT_KEYS.NOTIFICATIONS, next);
-            return next;
-        });
+        setNotifications((prev) => prev.map((n) => (n._id === id ? { ...n, isRead: true } : n)));
+        void updateNotificationSnapshot(id);
         decrementUnreadCount(1);
         try {
             await apiService.markNotificationAsRead(id);
@@ -126,11 +168,8 @@ export default function NotificationsScreen() {
     };
 
     const handleMarkAllRead = async () => {
-        setNotifications((prev) => {
-            const next = prev.map((n) => ({ ...n, isRead: true }));
-            if (activeTab === 'all') void setCachedSnapshot(SNAPSHOT_KEYS.NOTIFICATIONS, next);
-            return next;
-        });
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        void updateNotificationSnapshot('all');
         clearUnreadCount();
         try {
             await apiService.markAllNotificationsAsRead();
@@ -139,12 +178,6 @@ export default function NotificationsScreen() {
             void refreshUnreadCount();
         }
     };
-
-    const displayedNotifications = useMemo(() => {
-        if (activeTab === 'reward') return notifications.filter((n) => n.type === 'reward');
-        if (activeTab === 'system') return notifications.filter((n) => n.type !== 'reward');
-        return notifications;
-    }, [activeTab, notifications]);
 
     const renderItem = ({ item }: { item: AccountNotificationItem }) => {
         const iconName = getIconForType(item.type);
@@ -191,7 +224,7 @@ export default function NotificationsScreen() {
                         <TouchableOpacity
                             key={tab.key}
                             style={[styles.tabChip, selected && styles.tabChipActive]}
-                            onPress={() => setActiveTab(tab.key)}
+                            onPress={() => handleTabChange(tab.key)}
                             activeOpacity={0.8}
                         >
                             <Text style={[styles.tabLabel, selected && styles.tabLabelActive]}>{tab.label}</Text>
@@ -204,7 +237,7 @@ export default function NotificationsScreen() {
                 <ActivityIndicator size="large" color={COLORS.clayAccent2} style={{ marginTop: 40 }} />
             ) : (
                 <FlatList
-                    data={displayedNotifications}
+                    data={notifications}
                     keyExtractor={(item) => item._id}
                     renderItem={renderItem}
                     contentContainerStyle={styles.listContainer}

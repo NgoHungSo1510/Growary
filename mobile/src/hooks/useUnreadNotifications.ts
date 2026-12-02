@@ -3,6 +3,7 @@ import { apiService } from '../services/api';
 
 let currentUnreadCount = 0;
 let hasInitialized = false;
+let sessionEpoch = 0;
 let inflightRefresh: Promise<void> | null = null;
 const listeners = new Set<(count: number) => void>();
 
@@ -34,9 +35,13 @@ export async function refreshSharedUnreadCount(): Promise<void> {
         return inflightRefresh;
     }
 
+    const epoch = sessionEpoch;
     inflightRefresh = (async () => {
         try {
             const res = await apiService.getUnreadNotificationCount();
+            if (epoch !== sessionEpoch) {
+                return;
+            }
             if (typeof res?.count === 'number') {
                 setSharedUnreadCount(res.count);
             }
@@ -44,7 +49,9 @@ export async function refreshSharedUnreadCount(): Promise<void> {
         } catch {
             // keep last known count when offline or waking server
         } finally {
-            inflightRefresh = null;
+            if (epoch === sessionEpoch) {
+                inflightRefresh = null;
+            }
         }
     })();
 
@@ -55,7 +62,9 @@ export async function refreshSharedUnreadCount(): Promise<void> {
  * Reset the shared unread notification store (e.g. on user logout).
  */
 export function resetUnreadNotificationsStore(): void {
+    sessionEpoch += 1;
     hasInitialized = false;
+    inflightRefresh = null;
     setSharedUnreadCount(0);
 }
 

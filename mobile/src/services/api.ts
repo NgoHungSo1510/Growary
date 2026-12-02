@@ -159,7 +159,7 @@ class ApiService {
     async getNotifications(
         page = 1,
         limit = 20,
-        type?: AccountNotificationItem['type']
+        type?: AccountNotificationItem['type'] | string
     ): Promise<{ notifications: AccountNotificationItem[]; totalPages: number; currentPage: number }> {
         const response = await this.api.get<{
             notifications: AccountNotificationItem[];
