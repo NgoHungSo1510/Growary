@@ -9,7 +9,8 @@ import {
 } from './offlineSnapshotStore';
 import { enqueueOfflineAction } from './offlineSyncService';
 import { cancelTaskNotificationsOnComplete } from './notifications';
-import { DailyPlan, DailyTask, PenaltyConfig, User } from '../types';
+import { DailyPlan, DailyTask, PenaltyConfig, SeasonPassMyProgressResponse, User } from '../types';
+import { evaluateVaultUnlock, recalculatePassMetrics } from '../utils/seasonPassHelpers';
 
 export { clearPendingDelta };
 
@@ -162,23 +163,51 @@ export async function applyOfflineTaskCompletion(params: {
         await setCachedSnapshot(SNAPSHOT_KEYS.BOSS_ACTIVE, activeBosses);
     }
 
-    // Update Season Pass snapshot (RV-06: 12 XP per task, cap at 10)
-    const cachedPass = await getCachedSnapshot<Record<string, unknown>>(SNAPSHOT_KEYS.SEASON_PASS);
-    if (cachedPass && typeof cachedPass === 'object') {
-        const passObj = cachedPass as {
-            myProgress?: {
-                dailyTasksCompletedToday?: number;
-                currentXp?: number;
-                currentLevel?: number;
+    // Update Season Pass snapshot (RV-06: 12 XP per task, cap at 10 + task_complete quest progress)
+    const cachedPass = await getCachedSnapshot<
+        SeasonPassMyProgressResponse & { _offlineTaskXpDay?: string; _offlineTaskXpCount?: number }
+    >(SNAPSHOT_KEYS.SEASON_PASS);
+    if (cachedPass && typeof cachedPass === 'object' && cachedPass.progress) {
+        const vnDayKey = new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const dayCount = cachedPass._offlineTaskXpDay === vnDayKey ? (cachedPass._offlineTaskXpCount ?? 0) : 0;
+        let changed = false;
+
+        if (dayCount < PASS_TASK_XP_DAILY_CAP) {
+            cachedPass._offlineTaskXpDay = vnDayKey;
+            cachedPass._offlineTaskXpCount = dayCount + 1;
+            const nextTotalXp = (cachedPass.progress.totalPassXp ?? 0) + PASS_TASK_XP;
+            const metrics = recalculatePassMetrics(nextTotalXp, cachedPass.season?.tiers);
+            cachedPass.progress = {
+                ...cachedPass.progress,
+                ...metrics,
+                totalPassXp: nextTotalXp,
+                highestLevelReached: Math.max(cachedPass.progress.highestLevelReached ?? 1, metrics.currentLevel),
             };
-        };
-        if (passObj.myProgress) {
-            const count = passObj.myProgress.dailyTasksCompletedToday || 0;
-            if (count < PASS_TASK_XP_DAILY_CAP) {
-                passObj.myProgress.dailyTasksCompletedToday = count + 1;
-                passObj.myProgress.currentXp = (passObj.myProgress.currentXp || 0) + PASS_TASK_XP;
-                await setCachedSnapshot(SNAPSHOT_KEYS.SEASON_PASS, passObj);
+            if (cachedPass.season?.endDate) {
+                const vaultCheck = evaluateVaultUnlock(metrics.currentLevel, cachedPass.season.endDate, {
+                    withdrawLevel: cachedPass.season.vaultWithdrawLevel,
+                    lastDays: cachedPass.season.vaultLastDays,
+                });
+                cachedPass.canWithdrawVault = vaultCheck.allowed;
+                cachedPass.vaultUnlockReason = vaultCheck.reason;
             }
+            changed = true;
+        }
+
+        if (Array.isArray(cachedPass.quests)) {
+            for (const quest of cachedPass.quests) {
+                if (quest.activityType === 'task_complete') {
+                    quest.progress = quest.progressMode === 'max'
+                        ? Math.max(quest.progress, 1)
+                        : quest.progress + 1;
+                    quest.isCompleted = quest.progress >= quest.targetCount;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed) {
+            await setCachedSnapshot(SNAPSHOT_KEYS.SEASON_PASS, cachedPass);
         }
     }
 

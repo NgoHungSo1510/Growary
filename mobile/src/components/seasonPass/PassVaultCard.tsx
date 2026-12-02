@@ -1,27 +1,48 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { UserPassProgressDTO } from '@shared';
 import { COLORS, FONT_SIZES, SHADOWS, SPACING } from '../../theme';
 
 interface Props {
     progress: UserPassProgressDTO;
+    vaultMaxDeposit?: number;
+    vaultWithdrawLevel?: number;
+    vaultLastDays?: number;
     canWithdrawVault: boolean;
     vaultUnlockReason: string;
     claimingKey: string | null;
     onWithdraw: () => void;
 }
 
-const VAULT_MAX = 2000;
-
 export const PassVaultCard = React.memo<Props>(({
     progress,
+    vaultMaxDeposit,
+    vaultWithdrawLevel,
+    vaultLastDays,
     canWithdrawVault,
     vaultUnlockReason,
     claimingKey,
     onWithdraw,
 }) => {
-    const pct = Math.min(100, Math.round((progress.vaultDepositedTotal / VAULT_MAX) * 100));
-    const canTap = canWithdrawVault && progress.vaultCoins > 0 && claimingKey === null;
+    const maxDeposit = vaultMaxDeposit ?? 2000;
+    const withdrawLevel = vaultWithdrawLevel ?? 60;
+    const lastDays = vaultLastDays ?? 7;
+    const pct = maxDeposit > 0
+        ? Math.min(100, Math.round((progress.vaultDepositedTotal / maxDeposit) * 100))
+        : 0;
+    const canWithdrawNow = canWithdrawVault && progress.vaultCoins > 0;
+    const isBusy = claimingKey !== null;
+
+    const handlePress = () => {
+        if (!canWithdrawNow) {
+            Alert.alert(
+                !canWithdrawVault ? 'Két Sắt Đang Khóa' : 'Két Sắt Chưa Có Xu',
+                `Két Sắt tích xu từ tab Nhiệm Vụ (tối đa ${maxDeposit.toLocaleString('vi-VN')} Xu/mùa). Rút xu mở khóa khi đạt Cấp ${withdrawLevel} hoặc trong ${lastDays} ngày cuối mùa.`
+            );
+            return;
+        }
+        onWithdraw();
+    };
 
     return (
         <View style={styles.card}>
@@ -34,9 +55,13 @@ export const PassVaultCard = React.memo<Props>(({
                 <View style={[styles.barFill, { width: `${pct}%` }]} />
             </View>
 
+            <Text style={styles.guideText}>
+                💡 Tích Xu từ tab Nhiệm Vụ • Mở rút tại Cấp {withdrawLevel} hoặc {lastDays} ngày cuối mùa
+            </Text>
+
             <View style={styles.metaRow}>
                 <Text style={styles.metaText}>
-                    Đã tích lũy: {progress.vaultDepositedTotal.toLocaleString('vi-VN')}/{VAULT_MAX.toLocaleString('vi-VN')} Xu
+                    Đã tích lũy: {progress.vaultDepositedTotal.toLocaleString('vi-VN')}/{maxDeposit.toLocaleString('vi-VN')} Xu
                 </Text>
                 <Text style={styles.metaText}>
                     Đã rút: {progress.vaultWithdrawnTotal.toLocaleString('vi-VN')} Xu
@@ -48,13 +73,17 @@ export const PassVaultCard = React.memo<Props>(({
                     {vaultUnlockReason} (tiếp tục tích thêm sau khi rút)
                 </Text>
                 <TouchableOpacity
-                    style={[styles.withdrawBtn, !canTap && styles.withdrawBtnDisabled]}
-                    disabled={!canTap}
-                    onPress={onWithdraw}
+                    style={[styles.withdrawBtn, (!canWithdrawNow || isBusy) && styles.withdrawBtnDisabled]}
+                    disabled={isBusy}
+                    onPress={handlePress}
                     activeOpacity={0.85}
                 >
                     <Text style={styles.withdrawBtnText}>
-                        {claimingKey === 'withdraw-vault' ? 'Đang rút...' : 'Rút Xu'}
+                        {claimingKey === 'withdraw-vault'
+                            ? 'Đang rút...'
+                            : canWithdrawNow
+                            ? 'Rút Xu'
+                            : '🔒 Rút Xu'}
                     </Text>
                 </TouchableOpacity>
             </View>
@@ -83,6 +112,7 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
     },
     barFill: { height: '100%', backgroundColor: '#F59E0B', borderRadius: 999 },
+    guideText: { fontSize: FONT_SIZES.caption, color: '#92400E', fontWeight: '600', marginTop: 6 },
     metaRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
     metaText: { fontSize: FONT_SIZES.caption, fontWeight: '600', color: COLORS.clayText },
     footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: SPACING.sm },

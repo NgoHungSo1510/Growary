@@ -6,6 +6,9 @@ interface Props {
     visible: boolean;
     canUnlockFreeByVip: boolean;
     userCoins: number;
+    eliteUnlockCost?: number;
+    eliteFreeVipTier?: number;
+    eliteBonusXp?: number;
     busy: boolean;
     onClose: () => void;
     onConfirm: () => void;
@@ -15,11 +18,17 @@ export const PassEliteUnlockModal = React.memo<Props>(({
     visible,
     canUnlockFreeByVip,
     userCoins,
+    eliteUnlockCost,
+    eliteFreeVipTier,
+    eliteBonusXp,
     busy,
     onClose,
     onConfirm,
 }) => {
-    const canAfford = canUnlockFreeByVip || userCoins >= 1500;
+    const unlockCost = eliteUnlockCost ?? 1500;
+    const freeVipTier = eliteFreeVipTier ?? 4;
+    const bonusXp = eliteBonusXp ?? 500;
+    const canAfford = canUnlockFreeByVip || userCoins >= unlockCost;
 
     return (
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -32,18 +41,22 @@ export const PassEliteUnlockModal = React.memo<Props>(({
                     </Text>
 
                     <View style={styles.perkList}>
-                        <Text style={styles.perkItem}>• Cộng ngay +500 Pass XP (tăng 5 cấp tức thì)</Text>
+                        <Text style={styles.perkItem}>
+                            • Cộng ngay +{bonusXp.toLocaleString('vi-VN')} Pass XP
+                        </Text>
                         <Text style={styles.perkItem}>• Mở khóa Khung Avatar Tinh Anh độc quyền</Text>
                         <Text style={styles.perkItem}>• Thêm Xu, Vé Gacha & Rương Sử Thi / Vô Cực</Text>
                     </View>
 
                     {canUnlockFreeByVip ? (
                         <View style={styles.vipNote}>
-                            <Text style={styles.vipNoteText}>✨ Đặc quyền VIP 4+: Miễn phí kích hoạt 100%!</Text>
+                            <Text style={styles.vipNoteText}>
+                                ✨ Đặc quyền VIP {freeVipTier}+: Miễn phí kích hoạt 100%!
+                            </Text>
                         </View>
                     ) : (
                         <Text style={styles.costText}>
-                            Chi phí: 1.500 Xu (Ví hiện có: {userCoins.toLocaleString('vi-VN')} Xu)
+                            Chi phí: {unlockCost.toLocaleString('vi-VN')} Xu (Ví hiện có: {userCoins.toLocaleString('vi-VN')} Xu)
                         </Text>
                     )}
 
@@ -57,7 +70,11 @@ export const PassEliteUnlockModal = React.memo<Props>(({
                             disabled={!canAfford || busy}
                         >
                             <Text style={styles.confirmText}>
-                                {busy ? 'Đang kích hoạt...' : canUnlockFreeByVip ? 'Kích Hoạt FREE' : 'Mở Khóa (1.500 Xu)'}
+                                {busy
+                                    ? 'Đang kích hoạt...'
+                                    : canUnlockFreeByVip
+                                    ? 'Kích Hoạt FREE'
+                                    : `Mở Khóa (${unlockCost.toLocaleString('vi-VN')} Xu)`}
                             </Text>
                         </TouchableOpacity>
                     </View>

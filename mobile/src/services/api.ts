@@ -444,7 +444,11 @@ class ApiService {
     }
 
     async unlockElitePass(): Promise<SeasonPassActionResponse> {
-        const response = await this.api.post<SeasonPassActionResponse>('/season-pass/unlock-elite');
+        const response = await this.api.post<SeasonPassActionResponse>(
+            '/season-pass/unlock-elite',
+            undefined,
+            { timeout: 15000 }
+        );
         return response.data;
     }
 
@@ -474,7 +478,11 @@ class ApiService {
     }
 
     async withdrawPassVault(): Promise<SeasonPassActionResponse> {
-        const response = await this.api.post<SeasonPassActionResponse>('/season-pass/withdraw-vault');
+        const response = await this.api.post<SeasonPassActionResponse>(
+            '/season-pass/withdraw-vault',
+            undefined,
+            { timeout: 15000 }
+        );
         return response.data;
     }
 

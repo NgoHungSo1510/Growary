@@ -34,7 +34,9 @@ const MYSTERY_TITLES = [
 
 export default function EventScreen({ navigation }: any) {
     const insets = useSafeAreaInsets();
-    const { user } = useAuth();
+    const { user, refreshUser } = useAuth();
+    const refreshUserRef = React.useRef(refreshUser);
+    refreshUserRef.current = refreshUser;
     const [activeBosses, setActiveBosses] = useState<ActiveBoss[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const mysteryTitleRef = React.useRef(MYSTERY_TITLES[Math.floor(Math.random() * MYSTERY_TITLES.length)]).current;
@@ -42,6 +44,7 @@ export default function EventScreen({ navigation }: any) {
     useFocusEffect(
         useCallback(() => {
             let isMounted = true;
+            void refreshUserRef.current();
             const cacheKey = buildEventCacheKey('active_bosses_list', user?._id);
 
             const loadBosses = async () => {

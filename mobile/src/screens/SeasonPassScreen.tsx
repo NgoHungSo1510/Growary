@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     RefreshControl,
@@ -9,7 +9,7 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { MaterialIcons } from '@expo/vector-icons';
 import type { PassQuestDefinition } from '@shared';
@@ -31,8 +31,16 @@ type PassTab = 'tiers' | 'quests' | 'vault';
 export default function SeasonPassScreen() {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
-    const { user } = useAuth();
+    const { user, refreshUser } = useAuth();
     const pass = useSeasonPass();
+    const refreshUserRef = useRef(refreshUser);
+    refreshUserRef.current = refreshUser;
+
+    useFocusEffect(
+        useCallback(() => {
+            void refreshUserRef.current();
+        }, [])
+    );
 
     const [activeTab, setActiveTab] = useState<PassTab>('tiers');
     const [showEliteModal, setShowEliteModal] = useState(false);
@@ -143,6 +151,9 @@ export default function SeasonPassScreen() {
                         >
                             <PassVaultCard
                                 progress={pass.data.progress}
+                                vaultMaxDeposit={pass.data.season.vaultMaxDeposit}
+                                vaultWithdrawLevel={pass.data.season.vaultWithdrawLevel}
+                                vaultLastDays={pass.data.season.vaultLastDays}
                                 canWithdrawVault={pass.data.canWithdrawVault}
                                 vaultUnlockReason={pass.data.vaultUnlockReason}
                                 claimingKey={pass.claimingKey}
@@ -155,6 +166,9 @@ export default function SeasonPassScreen() {
                         visible={showEliteModal}
                         canUnlockFreeByVip={pass.data.canUnlockEliteFreeByVip}
                         userCoins={user?.coins ?? 0}
+                        eliteUnlockCost={pass.data.season.eliteUnlockCost}
+                        eliteFreeVipTier={pass.data.season.eliteFreeVipTier}
+                        eliteBonusXp={pass.data.season.eliteBonusXp}
                         busy={pass.claimingKey === 'unlock-elite'}
                         onClose={() => setShowEliteModal(false)}
                         onConfirm={() => {
