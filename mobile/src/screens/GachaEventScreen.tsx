@@ -34,6 +34,7 @@ export default function GachaEventScreen({ navigation }: any) {
         weeklyEvent,
         leaderboard,
         loading,
+        lastSpinResult,
         countdown,
         isUrgent,
         spin,
@@ -55,6 +56,7 @@ export default function GachaEventScreen({ navigation }: any) {
     const [celebrationData, setCelebrationData] = useState<any>(null);
     const [rewardsExpanded, setRewardsExpanded] = useState(false);
     const scrollViewRef = useRef<ScrollView>(null);
+    const latestNewTierRef = useRef<number | undefined>(undefined);
 
     const loadHistoryData = useCallback(
         async (page = 1, rarity = historyFilter, append = false) => {
@@ -110,6 +112,7 @@ export default function GachaEventScreen({ navigation }: any) {
         try {
             const result = await spin();
             if (result && result.success) {
+                latestNewTierRef.current = result.newGachaTier ?? result.newStats?.gachaTier;
                 return {
                     wonItem: result.wonItem,
                     tierUpgraded: result.tierUpgraded,
@@ -170,12 +173,13 @@ export default function GachaEventScreen({ navigation }: any) {
         }
 
         const isWarehouseReward = itemType === 'mystery_box' || itemType === 'special_item';
+        const targetTier = latestNewTierRef.current ?? lastSpinResult?.newGachaTier ?? currentTier;
 
         if (tierUpgraded) {
             payload.isTierUnlock = true;
             payload.message = isWarehouseReward
-                ? `Xuất sắc! Bạn đã lên Tầng ${currentTier + 1} — ${wonItem.name} đã chuyển vào Kho đồ cá nhân!`
-                : `Xuất sắc! Bạn đã vượt tháp thành công lên Tầng ${currentTier + 1}!`;
+                ? `Xuất sắc! Bạn đã lên Tầng ${targetTier} — ${wonItem.name} đã chuyển vào Kho đồ cá nhân!`
+                : `Xuất sắc! Bạn đã vượt tháp thành công lên Tầng ${targetTier}!`;
         } else {
             payload.isTierUnlock = false;
             payload.message = isWarehouseReward

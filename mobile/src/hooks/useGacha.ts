@@ -21,6 +21,7 @@ export interface GachaSpinResult {
     wonItem: GachaItem;
     grantedItemDetails?: unknown;
     tierUpgraded?: boolean;
+    newGachaTier?: number;
     scoreGained?: number;
     newStats?: {
         coins: number;
@@ -89,6 +90,7 @@ export function useGacha() {
     const [leaderboard, setLeaderboard] = useState<GachaLeaderboardResponse | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
     const [spinning, setSpinning] = useState<boolean>(false);
+    const [lastSpinResult, setLastSpinResult] = useState<GachaSpinResult | null>(null);
     const [countdown, setCountdown] = useState<CountdownState>(getRemainingTimeUntilSundayVN());
     const [isUrgent, setIsUrgent] = useState<boolean>(false);
 
@@ -244,6 +246,7 @@ export function useGacha() {
             }
 
             if (result && result.newStats) {
+                result.newGachaTier = result.newStats.gachaTier;
                 if (result.newStats.gachaTier && result.newStats.gachaTier !== currentTier) {
                     setCurrentTier(result.newStats.gachaTier);
                 }
@@ -251,6 +254,7 @@ export function useGacha() {
                     void refreshUser();
                 }
             }
+            setLastSpinResult(result);
 
             if (
                 result?.wonItem?.type === 'mystery_box' ||
@@ -291,6 +295,7 @@ export function useGacha() {
         leaderboard,
         loading,
         spinning,
+        lastSpinResult,
         countdown,
         isUrgent,
         spin,
