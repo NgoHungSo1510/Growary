@@ -9,7 +9,6 @@ import {
     Animated,
     Easing,
     ActivityIndicator,
-    FlatList,
     Alert,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -21,7 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import ClayHeader from '../components/ClayHeader';
 import { GlobalSyncStatusBar } from '../components/GlobalSyncStatusBar';
 import { isNetworkOrServerSleepError } from '../services/serverReachability';
-import { executeOfflineBossAttack } from '../utils/bossOfflineEngine';
+import { executeOfflineBossAttack, getBossWeekLabel, MYSTERY_TITLES } from '../utils/bossOfflineEngine';
 
 import MiniGameModal from '../components/MiniGameModal';
 import AttackResultModal from '../components/AttackResultModal';
@@ -43,29 +42,6 @@ import {
     buildEventCacheKey,
 } from '../utils/eventCache';
 
-const getWeekNumber = (d: Date): number => {
-    d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-};
-
-const getWeekLabel = (weekActivatedAt?: string): string => {
-    if (!weekActivatedAt) return 'HOT EVENT';
-    const d = new Date(weekActivatedAt);
-    const dEnd = new Date(d);
-    dEnd.setDate(dEnd.getDate() + 6);
-    return `W${getWeekNumber(d)} (${d.getDate()}/${d.getMonth() + 1} - ${dEnd.getDate()}/${dEnd.getMonth() + 1})`;
-};
-
-const MYSTERY_TITLES = [
-    'Nhân vật bí ẩn nào đây?',
-    'Liệu bạn có kịp mở khóa nhân vật lần này không?',
-    'Một bóng đen bí ẩn đang chờ bạn...',
-    'Hãy thu thập sức mạnh để giải mã!',
-    'Bí ẩn sắp được hé lộ!',
-];
-
 export default function BossEventScreen({ route }: any) {
     const navigation = useNavigation<any>();
     const { user } = useAuth();
@@ -77,7 +53,7 @@ export default function BossEventScreen({ route }: any) {
     const [enabledMiniGames, setEnabledMiniGames] = useState<PlayableMiniGameKey[]>(['tap', 'reflex', 'quiz', 'memory']);
     const [attackBossId, setAttackBossId] = useState<string | null>(null);
     const [activeStoryBoss, setActiveStoryBoss] = useState<ActiveBoss | null>(null);
-    const { collections, refresh: refreshCollections } = useBossCollections();
+    const { collections, refresh: refreshCollections } = useBossCollections({ autoLoad: false });
     const [isLoading, setIsLoading] = useState(true);
 
     const activeCollectionId = React.useMemo(() => {
@@ -345,7 +321,7 @@ export default function BossEventScreen({ route }: any) {
 
                     <View style={styles.timerBadge}>
                         <MaterialIcons name="calendar-today" size={20} color={COLORS.clayAccent2} />
-                        <Text style={styles.timerText}>{getWeekLabel(bosses[0].weekActivatedAt)}</Text>
+                        <Text style={styles.timerText}>{getBossWeekLabel(bosses[0].weekActivatedAt)}</Text>
                     </View>
                 </View>
 

@@ -70,8 +70,9 @@ export const CollectionGroupSection: React.FC<CollectionGroupSectionProps> = Rea
                         <CollectionBossCard
                             key={boss._id}
                             boss={boss}
+                            collectionTitle={collection.title}
                             themeColor={themeColor}
-                            onPress={(selected) => onPressBoss(selected, collection.title, themeColor)}
+                            onPressBoss={onPressBoss}
                         />
                     ))}
                 </ScrollView>

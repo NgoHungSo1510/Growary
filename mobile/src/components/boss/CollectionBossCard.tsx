@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../theme';
@@ -8,8 +8,9 @@ type MaterialIconName = React.ComponentProps<typeof MaterialIcons>['name'];
 
 export interface CollectionBossCardProps {
     boss: CollectionCharacterItem;
+    collectionTitle: string;
     themeColor: string;
-    onPress: (boss: CollectionCharacterItem) => void;
+    onPressBoss: (boss: CollectionCharacterItem, collectionTitle: string, themeColor: string) => void;
 }
 
 function resolveFallbackIcon(icon?: string): MaterialIconName {
@@ -23,38 +24,25 @@ function resolveFallbackIcon(icon?: string): MaterialIconName {
  * Character card styled consistently with BossEventScreen and BossWeekCollectionSection.
  */
 export const CollectionBossCard: React.FC<CollectionBossCardProps> = React.memo(
-    ({ boss, themeColor, onPress }) => {
+    ({ boss, collectionTitle, themeColor, onPressBoss }) => {
         const isUnlocked = boss.isUnlocked;
+        const handlePress = useCallback(() => {
+            onPressBoss(boss, collectionTitle, themeColor);
+        }, [onPressBoss, boss, collectionTitle, themeColor]);
 
         return (
             <TouchableOpacity
-                style={[
-                    styles.card,
-                    { borderColor: isUnlocked ? themeColor : 'rgba(93, 64, 55, 0.18)' },
-                ]}
+                style={[styles.card, { borderColor: isUnlocked ? themeColor : 'rgba(93, 64, 55, 0.18)' }]}
                 activeOpacity={0.78}
                 disabled={!isUnlocked}
-                onPress={() => onPress(boss)}
+                onPress={handlePress}
             >
                 <View style={styles.avatarWrap}>
                     {boss.avatarImageUrl ? (
-                        <Image
-                            source={{ uri: boss.avatarImageUrl }}
-                            style={styles.avatarImg}
-                            blurRadius={isUnlocked ? 0 : 15}
-                        />
+                        <Image source={{ uri: boss.avatarImageUrl }} style={styles.avatarImg} blurRadius={isUnlocked ? 0 : 15} />
                     ) : (
-                        <View
-                            style={[
-                                styles.avatarPlaceholder,
-                                { backgroundColor: boss.colorBg || '#334155' },
-                            ]}
-                        >
-                            <MaterialIcons
-                                name={resolveFallbackIcon(boss.colorIcon)}
-                                size={30}
-                                color="#FFF"
-                            />
+                        <View style={[styles.avatarPlaceholder, { backgroundColor: boss.colorBg || '#334155' }]}>
+                            <MaterialIcons name={resolveFallbackIcon(boss.colorIcon)} size={30} color="#FFF" />
                         </View>
                     )}
 
@@ -78,10 +66,7 @@ export const CollectionBossCard: React.FC<CollectionBossCardProps> = React.memo(
                     </View>
                 </View>
 
-                <Text
-                    style={[styles.charName, !isUnlocked && styles.charNameLocked]}
-                    numberOfLines={1}
-                >
+                <Text style={[styles.charName, !isUnlocked && styles.charNameLocked]} numberOfLines={1}>
                     {isUnlocked ? boss.title : 'Bí ẩn'}
                 </Text>
 
@@ -113,76 +98,20 @@ const styles = StyleSheet.create({
         position: 'relative',
         backgroundColor: '#1e293b',
     },
-    avatarImg: {
-        width: '100%',
-        height: '100%',
-        resizeMode: 'cover',
-    },
-    avatarPlaceholder: {
-        width: '100%',
-        height: '100%',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    lockedOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(0, 0, 0, 0.58)',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    badgeColumn: {
-        position: 'absolute',
-        top: 5,
-        left: 5,
-        gap: 3,
-    },
-    badge: {
-        paddingHorizontal: 5,
-        paddingVertical: 2,
-        borderRadius: 5,
-        alignSelf: 'flex-start',
-    },
-    limitedBadge: {
-        backgroundColor: '#ef4444',
-    },
-    storyBadge: {
-        backgroundColor: '#8b5cf6',
-    },
-    badgeText: {
-        fontSize: 8,
-        fontWeight: 'bold',
-        color: '#FFF',
-        letterSpacing: 0.3,
-    },
-    charName: {
-        fontSize: 12,
-        fontWeight: 'bold',
-        color: COLORS.clayText,
-        textAlign: 'center',
-        marginBottom: 4,
-    },
-    charNameLocked: {
-        color: 'rgba(93, 64, 55, 0.55)',
-    },
-    statusPill: {
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-        borderRadius: 8,
-    },
-    unlockedPill: {
-        backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    },
-    lockedPill: {
-        backgroundColor: 'rgba(93, 64, 55, 0.08)',
-    },
-    statusText: {
-        fontSize: 10,
-        fontWeight: '700',
-    },
-    unlockedText: {
-        color: '#10B981',
-    },
-    lockedText: {
-        color: 'rgba(93, 64, 55, 0.65)',
-    },
+    avatarImg: { width: '100%', height: '100%', resizeMode: 'cover' },
+    avatarPlaceholder: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
+    lockedOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.58)', alignItems: 'center', justifyContent: 'center' },
+    badgeColumn: { position: 'absolute', top: 5, left: 5, gap: 3 },
+    badge: { paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5, alignSelf: 'flex-start' },
+    limitedBadge: { backgroundColor: '#ef4444' },
+    storyBadge: { backgroundColor: '#8b5cf6' },
+    badgeText: { fontSize: 8, fontWeight: 'bold', color: '#FFF', letterSpacing: 0.3 },
+    charName: { fontSize: 12, fontWeight: 'bold', color: COLORS.clayText, textAlign: 'center', marginBottom: 4 },
+    charNameLocked: { color: 'rgba(93, 64, 55, 0.55)' },
+    statusPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+    unlockedPill: { backgroundColor: 'rgba(16, 185, 129, 0.12)' },
+    lockedPill: { backgroundColor: 'rgba(93, 64, 55, 0.08)' },
+    statusText: { fontSize: 10, fontWeight: '700' },
+    unlockedText: { color: '#10B981' },
+    lockedText: { color: 'rgba(93, 64, 55, 0.65)' },
 });

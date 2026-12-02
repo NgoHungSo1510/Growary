@@ -12,6 +12,31 @@ import {
 import { enqueueOfflineAction } from '../services/offlineSyncService';
 import { buildEventCacheKey, setEventCache } from './eventCache';
 
+export const MYSTERY_TITLES = [
+    'Nhân vật bí ẩn nào đây?',
+    'Liệu bạn có kịp mở khóa nhân vật lần này không?',
+    'Một bóng đen bí ẩn đang chờ bạn...',
+    'Hãy thu thập sức mạnh để giải mã!',
+    'Bí ẩn sắp được hé lộ!',
+];
+
+/**
+ * Formats the ISO week range label for an active boss week.
+ * @param weekActivatedAt - ISO timestamp when the boss week became active
+ * @returns Week label string (e.g. `W48 (30/11 - 6/12)` or `HOT EVENT`)
+ */
+export function getBossWeekLabel(weekActivatedAt?: string): string {
+    if (!weekActivatedAt) return 'HOT EVENT';
+    const d = new Date(weekActivatedAt);
+    const dEnd = new Date(d);
+    dEnd.setDate(dEnd.getDate() + 6);
+    const utcDate = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    utcDate.setUTCDate(utcDate.getUTCDate() + 4 - (utcDate.getUTCDay() || 7));
+    const yearStart = new Date(Date.UTC(utcDate.getUTCFullYear(), 0, 1));
+    const weekNumber = Math.ceil(((utcDate.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+    return `W${weekNumber} (${d.getDate()}/${d.getMonth() + 1} - ${dEnd.getDate()}/${dEnd.getMonth() + 1})`;
+}
+
 export interface OfflineBossTarget {
     _id: string;
     title: string;

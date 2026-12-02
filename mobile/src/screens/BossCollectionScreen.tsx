@@ -34,7 +34,7 @@ export default function BossCollectionScreen() {
     const [claimingId, setClaimingId] = useState<string | null>(null);
 
     const scrollViewRef = useRef<ScrollView>(null);
-    const listOffsetYRef = useRef<number>(0);
+    const listOffsetYRef = useRef<number | null>(null);
     const sectionOffsetsRef = useRef<Map<string, number>>(new Map());
     const hasScrolledRef = useRef<boolean>(false);
     const highlightCollectionId = route.params?.collectionId;
@@ -45,19 +45,20 @@ export default function BossCollectionScreen() {
         }, [refresh])
     );
 
-    useEffect(() => {
-        hasScrolledRef.current = false;
-    }, [highlightCollectionId]);
-
     const scrollToHighlightedIfReady = useCallback(() => {
         if (!highlightCollectionId || hasScrolledRef.current) return;
+        const listY = listOffsetYRef.current;
         const sectionY = sectionOffsetsRef.current.get(highlightCollectionId);
-        if (typeof sectionY === 'number') {
-            hasScrolledRef.current = true;
-            const targetY = Math.max(0, listOffsetYRef.current + sectionY - SPACING.sm);
-            scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
-        }
+        if (listY === null || typeof sectionY !== 'number') return;
+        hasScrolledRef.current = true;
+        const targetY = Math.max(0, listY + sectionY - SPACING.sm);
+        scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
     }, [highlightCollectionId]);
+
+    useEffect(() => {
+        hasScrolledRef.current = false;
+        scrollToHighlightedIfReady();
+    }, [highlightCollectionId, scrollToHighlightedIfReady]);
 
     useEffect(() => {
         scrollToHighlightedIfReady();

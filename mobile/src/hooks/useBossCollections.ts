@@ -14,6 +14,13 @@ import { isNetworkOrServerSleepError } from '../services/serverReachability';
 import { showApiError } from '../utils/errorHandler';
 
 /**
+ * Optional configuration for {@link useBossCollections}.
+ */
+export interface UseBossCollectionsOptions {
+    autoLoad?: boolean;
+}
+
+/**
  * Return contract for {@link useBossCollections}.
  */
 export interface UseBossCollectionsReturn {
@@ -29,9 +36,11 @@ export interface UseBossCollectionsReturn {
 /**
  * Manages boss collections state with instant offline snapshot hydration (`SNAPSHOT_KEYS.BOSS_COLLECTIONS`),
  * background API synchronization, and online-guarded reward claiming.
+ * @param options - Hook options; set `autoLoad: false` when caller drives initial fetch via `useFocusEffect`
  * @returns Boss collections list, loading/refreshing flags, aggregate counts, and action handlers
  */
-export function useBossCollections(): UseBossCollectionsReturn {
+export function useBossCollections(options?: UseBossCollectionsOptions): UseBossCollectionsReturn {
+    const autoLoad = options?.autoLoad ?? true;
     const { user, refreshUser } = useAuth();
     const initialSnap = getCachedSnapshotSync<BossCollectionWithProgress[]>(SNAPSHOT_KEYS.BOSS_COLLECTIONS);
 
@@ -41,6 +50,7 @@ export function useBossCollections(): UseBossCollectionsReturn {
 
     const isMountedRef = useRef<boolean>(true);
     const claimingRef = useRef<boolean>(false);
+    const inflightRefreshRef = useRef<Promise<void> | null>(null);
     const collectionsRef = useRef<BossCollectionWithProgress[]>(collections);
     collectionsRef.current = collections;
 
@@ -52,35 +62,47 @@ export function useBossCollections(): UseBossCollectionsReturn {
     }, []);
 
     const refresh = useCallback(async (silent = false): Promise<void> => {
-        const cached = await getCachedSnapshot<BossCollectionWithProgress[]>(SNAPSHOT_KEYS.BOSS_COLLECTIONS);
-        if (cached && isMountedRef.current) {
-            setCollections(cached);
-            setLoading(false);
+        if (inflightRefreshRef.current) {
+            return inflightRefreshRef.current;
         }
 
-        if (!silent && (cached || collectionsRef.current.length > 0)) {
-            setRefreshing(true);
-        }
-
-        try {
-            const res = await apiService.getMyBossCollections();
-            if (res?.collections && Array.isArray(res.collections) && isMountedRef.current) {
-                setCollections(res.collections);
-                await setCachedSnapshot(SNAPSHOT_KEYS.BOSS_COLLECTIONS, res.collections);
-            }
-        } catch {
-            // Preserve offline snapshot silently when network or server is unavailable
-        } finally {
-            if (isMountedRef.current) {
+        const run = (async () => {
+            const cached = await getCachedSnapshot<BossCollectionWithProgress[]>(SNAPSHOT_KEYS.BOSS_COLLECTIONS);
+            if (cached && isMountedRef.current) {
+                setCollections(cached);
                 setLoading(false);
-                setRefreshing(false);
             }
-        }
+
+            if (!silent && (cached || collectionsRef.current.length > 0)) {
+                setRefreshing(true);
+            }
+
+            try {
+                const res = await apiService.getMyBossCollections();
+                if (res?.collections && Array.isArray(res.collections) && isMountedRef.current) {
+                    setCollections(res.collections);
+                    await setCachedSnapshot(SNAPSHOT_KEYS.BOSS_COLLECTIONS, res.collections);
+                }
+            } catch {
+                // Preserve offline snapshot silently when network or server is unavailable
+            } finally {
+                inflightRefreshRef.current = null;
+                if (isMountedRef.current) {
+                    setLoading(false);
+                    setRefreshing(false);
+                }
+            }
+        })();
+
+        inflightRefreshRef.current = run;
+        return run;
     }, []);
 
     useEffect(() => {
-        void refresh(true);
-    }, [user?._id, refresh]);
+        if (autoLoad) {
+            void refresh(true);
+        }
+    }, [autoLoad, user?._id, refresh]);
 
     const { totalUnlocked, totalBosses } = useMemo(
         () =>
