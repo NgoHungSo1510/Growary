@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { adminApi } from '../services/api';
-import { MilestoneModal, LevelModal } from '../components/reward';
+import { MilestoneModal, LevelModal, StreakShieldConfigBar } from '../components/reward';
 
 interface RewardItem {
     _id: string;
@@ -205,7 +205,9 @@ export default function RewardManagement() {
             )}
 
             {tab === 'streak' && (
-                <div className="card">
+                <>
+                    <StreakShieldConfigBar />
+                    <div className="card">
                     <div className="card__header">
                         <span className="card__title">
                             🔥 Mốc thưởng theo chuỗi ngày
@@ -269,6 +271,7 @@ export default function RewardManagement() {
                         )}
                     </div>
                 </div>
+                </>
             )}
 
             {/* CREATE / EDIT MODAL FOR REWARDS */}

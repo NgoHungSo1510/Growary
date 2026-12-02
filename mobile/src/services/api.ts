@@ -490,6 +490,27 @@ class ApiService {
         const response = await this.api.post<{ avatarFrame: string | null }>('/season-pass/equip-frame', payload);
         return response.data;
     }
+
+    // ============ STREAK SHIELD ============
+    async rescueStreakWithCoins(): Promise<{
+        message: string;
+        currentStreak: number;
+        coinsSpent: number;
+        remainingCoins: number;
+    }> {
+        const response = await this.api.post<{
+            message: string;
+            currentStreak: number;
+            coinsSpent: number;
+            remainingCoins: number;
+        }>('/streak/rescue');
+        return response.data;
+    }
+
+    async abandonStreak(): Promise<{ message: string; currentStreak: number }> {
+        const response = await this.api.post<{ message: string; currentStreak: number }>('/streak/abandon');
+        return response.data;
+    }
 }
 
 export const apiService = new ApiService();

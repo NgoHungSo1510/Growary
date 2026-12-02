@@ -1,3 +1,4 @@
+import type { StreakShieldConfigDTO } from '@shared';
 import { httpClient } from './client';
 import { userService } from './userService';
 import { rewardService } from './rewardService';
@@ -263,6 +264,14 @@ class AdminApi {
     }
     async deleteSpecialItemConfig(id: string) {
         return warehouseConfigService.deleteSpecialItemConfig(id);
+    }
+
+    // Streak Shield Config
+    async getStreakShieldConfig() {
+        return rewardService.getStreakShieldConfig();
+    }
+    async updateStreakShieldConfig(data: StreakShieldConfigDTO) {
+        return rewardService.updateStreakShieldConfig(data);
     }
 }
 

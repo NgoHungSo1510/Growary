@@ -251,7 +251,7 @@ export default function HomeScreen() {
     return (
         <View style={styles.container}>
             <ClayHeader user={user} />
-            <StreakGraceBanner user={user} />
+            <StreakGraceBanner user={user} onStreakUpdated={refreshUser} />
             <ScrollView
                 showsVerticalScrollIndicator={false}
                 refreshControl={
@@ -265,6 +265,7 @@ export default function HomeScreen() {
                     tasks={tasks}
                     currentStreak={user?.currentStreak || 0}
                     streakGracePeriod={user?.streakGracePeriod}
+                    streakShieldInfo={user?.streakShieldInfo}
                 />
                 <View style={styles.statsRow}>
                     <View style={[styles.statBox, styles.streakBox]}>

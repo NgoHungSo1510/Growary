@@ -2,13 +2,14 @@ import React, { useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialIcons } from '@expo/vector-icons';
-import { DailyTask } from '../types';
+import { DailyTask, UserStreakShieldInfo } from '../types';
 import { COLORS, SHADOWS } from '../theme';
 
 export interface TaskSummaryWidgetProps {
     tasks: DailyTask[];
     currentStreak: number;
     streakGracePeriod?: boolean;
+    streakShieldInfo?: UserStreakShieldInfo;
     onPressTask?: (taskIndex: number) => void;
 }
 
@@ -22,6 +23,7 @@ export const TaskSummaryWidget: React.FC<TaskSummaryWidgetProps> = React.memo(({
     tasks,
     currentStreak,
     streakGracePeriod,
+    streakShieldInfo,
     onPressTask,
 }) => {
     const totalCount = tasks.length;
@@ -69,10 +71,17 @@ export const TaskSummaryWidget: React.FC<TaskSummaryWidgetProps> = React.memo(({
                     <MaterialIcons name="dashboard-customize" size={20} color={COLORS.clayText} />
                     <Text style={styles.headerTitle}>Hôm Nay Của Bạn</Text>
                 </View>
-                <View style={[styles.streakBadge, streakGracePeriod && styles.streakBadgeWarning]}>
-                    <Text style={styles.streakBadgeText}>
-                        {streakGracePeriod ? `⚠️ Chuỗi ${currentStreak}` : `🔥 ${currentStreak} ngày`}
-                    </Text>
+                <View style={styles.badgeGroup}>
+                    <View style={styles.shieldPill}>
+                        <Text style={styles.shieldPillText}>
+                            🛡️ {streakShieldInfo?.remaining ?? 3}/{streakShieldInfo?.limit ?? 3}
+                        </Text>
+                    </View>
+                    <View style={[styles.streakBadge, streakGracePeriod && styles.streakBadgeWarning]}>
+                        <Text style={styles.streakBadgeText}>
+                            {streakGracePeriod ? `⚠️ Chuỗi ${currentStreak}` : `🔥 ${currentStreak} ngày`}
+                        </Text>
+                    </View>
                 </View>
             </View>
 
@@ -161,6 +170,24 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         borderWidth: 1,
         borderColor: '#FDE68A',
+    },
+    badgeGroup: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    shieldPill: {
+        backgroundColor: '#EFF6FF',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: '#BFDBFE',
+    },
+    shieldPillText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#1D4ED8',
     },
     streakBadgeWarning: {
         backgroundColor: '#FEE2E2',
