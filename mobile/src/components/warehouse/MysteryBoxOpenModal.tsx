@@ -23,6 +23,7 @@ interface MysteryBoxOpenModalProps {
     box: {
         boxId: string;
         name: string;
+        description?: string;
         rarity?: string;
         quantity: number;
         imageUrl?: string;
@@ -171,6 +172,9 @@ export const MysteryBoxOpenModal: React.FC<MysteryBoxOpenModalProps> = ({
                         {step !== 'revealed' ? (
                             <>
                                 <Text style={styles.title}>{box.name}</Text>
+                                {Boolean(box.description?.trim()) && (
+                                    <Text style={styles.description}>{box.description}</Text>
+                                )}
                                 <Text style={styles.subtitle}>Còn lại trong kho: {remainingQty} rương</Text>
 
                                 <Animated.View
@@ -295,6 +299,7 @@ const styles = StyleSheet.create({
     cardGradient: { padding: 24, alignItems: 'center', position: 'relative' },
     closeBtn: { position: 'absolute', top: 16, right: 16, zIndex: 10 },
     title: { fontSize: 20, fontWeight: '900', color: '#FFFFFF', textAlign: 'center', marginTop: 6 },
+    description: { fontSize: 13, color: '#CBD5E1', textAlign: 'center', lineHeight: 19, marginTop: 6, marginBottom: 4, paddingHorizontal: 8 },
     subtitle: { fontSize: 12, color: '#E2E8F0', marginTop: 4, marginBottom: 16 },
     chestContainer: {
         width: 120,

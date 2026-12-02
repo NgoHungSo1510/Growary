@@ -48,6 +48,7 @@ export default function FloatingInventory() {
     const [openingBox, setOpeningBox] = useState<{
         boxId: string;
         name: string;
+        description?: string;
         rarity?: string;
         quantity: number;
         imageUrl?: string;
@@ -107,6 +108,7 @@ export default function FloatingInventory() {
         setOpeningBox({
             boxId: item.boxId || item.id || resolveSpecialId(item),
             name: item.displayName || 'Hộp Quà Bí Ẩn',
+            description: item.description,
             rarity: item.rarity,
             quantity: item.quantity,
             imageUrl: item.imageUrl,

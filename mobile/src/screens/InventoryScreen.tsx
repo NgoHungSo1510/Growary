@@ -36,6 +36,7 @@ export default function InventoryScreen() {
     const [selectedMysteryBox, setSelectedMysteryBox] = useState<{
         boxId: string;
         name: string;
+        description?: string;
         rarity?: string;
         quantity: number;
         imageUrl?: string;
@@ -89,6 +90,7 @@ export default function InventoryScreen() {
             setSelectedMysteryBox({
                 boxId: item.boxId || item.id || item.itemType,
                 name: item.displayName,
+                description: item.description,
                 quantity: item.quantity,
                 rarity: item.rarity,
                 imageUrl: item.imageUrl,
@@ -107,6 +109,7 @@ export default function InventoryScreen() {
         const boxToOpen = {
             boxId: selectedItem.boxId || selectedItem.id || selectedItem.itemType,
             name: selectedItem.displayName,
+            description: selectedItem.description,
             quantity: selectedItem.quantity,
             rarity: selectedItem.rarity,
             imageUrl: selectedItem.imageUrl,
