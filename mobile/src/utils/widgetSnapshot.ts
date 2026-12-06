@@ -168,3 +168,18 @@ export async function syncWidgetSnapshot(
 
     await triggerAndroidWidgetRefresh(snapshot);
 }
+
+/**
+ * Xóa bản chụp danh sách nhiệm vụ Widget khỏi AsyncStorage và làm mới Android Home Screen Widget
+ * về trạng thái rỗng an toàn (dùng khi đăng xuất, đổi tài khoản, hoặc phiên hết hạn).
+ * @returns Promise hoàn tất sau khi xóa dữ liệu và làm mới Widget
+ */
+export async function clearWidgetSnapshot(): Promise<void> {
+    try {
+        await AsyncStorage.removeItem(WIDGET_SNAPSHOT_STORAGE_KEY);
+    } catch {
+        // ignore storage error
+    }
+
+    await triggerAndroidWidgetRefresh(createEmptySnapshot(getVnDateString(new Date())));
+}

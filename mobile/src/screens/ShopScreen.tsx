@@ -138,6 +138,7 @@ export default function ShopScreen() {
                 reward,
                 selectedCoupons: selectedCouponsList,
                 activeEventDiscountPct: shopEvent?.discountPercent,
+                shopEvent,
                 currentUser: user,
                 currentInventory: inventory,
                 currentVouchers: vouchers,

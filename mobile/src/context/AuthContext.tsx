@@ -11,6 +11,7 @@ import {
     SNAPSHOT_KEYS,
 } from '../services/offlineSnapshotStore';
 import { resetUnreadNotificationsStore } from '../hooks/useUnreadNotifications';
+import { clearWidgetSnapshot } from '../utils/widgetSnapshot';
 import { User } from '../types';
 
 export const CLIENT_IDLE_LIMIT_MS = 48 * 60 * 60 * 1000;
@@ -53,6 +54,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             SecureStore.deleteItemAsync('authToken'),
             AsyncStorage.removeItem('cachedUserProfile'),
             clearAllOfflineSnapshots(),
+            clearWidgetSnapshot(),
         ]);
         resetUnreadNotificationsStore();
         setActiveSyncUserId(null);
@@ -150,7 +152,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const login = async (email: string, password: string) => {
         const normalizedEmail = email.trim().toLowerCase();
         const { user: loggedInUser } = await apiService.login(normalizedEmail, password);
-        await clearAllOfflineSnapshots();
+        await Promise.all([clearAllOfflineSnapshots(), clearWidgetSnapshot()]);
         resetUnreadNotificationsStore();
         setActiveSyncUserId(loggedInUser._id || loggedInUser.id || null);
         setUser(loggedInUser);
@@ -168,7 +170,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const register = async (username: string, email: string, password: string) => {
         const normalizedEmail = email.trim().toLowerCase();
         const { user: registeredUser } = await apiService.register(username, normalizedEmail, password);
-        await clearAllOfflineSnapshots();
+        await Promise.all([clearAllOfflineSnapshots(), clearWidgetSnapshot()]);
         resetUnreadNotificationsStore();
         setActiveSyncUserId(registeredUser._id || registeredUser.id || null);
         setUser(registeredUser);
@@ -188,6 +190,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         await Promise.all([
             AsyncStorage.removeItem('cachedUserProfile'),
             clearAllOfflineSnapshots(),
+            clearWidgetSnapshot(),
             AsyncStorage.removeItem(LAST_ACTIVE_KEY),
         ]);
         resetUnreadNotificationsStore();

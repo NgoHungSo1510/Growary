@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Reward, ShopEvent, VipStatus } from '../../types';
 import { COLORS } from '../../theme';
-import { getEffectiveRewardPrice, isRewardInFlashSale } from '../../utils/shopPricing';
+import { getRewardPriceBreakdown } from '../../utils/shopPricing';
 
 const { width } = Dimensions.get('window');
 export const FEATURED_CARD_W = width * 0.72;
@@ -30,22 +30,26 @@ interface RewardCardProps {
 
 export const RewardCard: React.FC<RewardCardProps> = React.memo(({
     reward,
+    vipStatus,
     onPress,
     variant = 'grid',
     shopEvent = null,
     saleDiscountPercent = 0,
 }) => {
     const { icon, color } = getRewardVisual(reward.title);
-    const inFlashSale = shopEvent ? isRewardInFlashSale(reward._id, shopEvent) : saleDiscountPercent > 0;
-    const activeSalePercent = inFlashSale
-        ? (shopEvent ? shopEvent.discountPercent : saleDiscountPercent)
-        : 0;
-    const finalPrice = shopEvent
-        ? getEffectiveRewardPrice(reward.pointCost, reward._id, shopEvent)
-        : (activeSalePercent > 0
-            ? Math.max(1, Math.ceil(reward.pointCost * (1 - activeSalePercent / 100)))
-            : reward.pointCost);
-    const hasDiscount = activeSalePercent > 0 && finalPrice < reward.pointCost;
+    const vipDiscountPercent = vipStatus?.currentTier?.discountPercent ?? 0;
+    const {
+        finalPrice,
+        flashDiscountPercent: activeSalePercent,
+        vipDiscountPercent: appliedVipPercent,
+        isDiscounted: hasDiscount,
+    } = getRewardPriceBreakdown(
+        reward.pointCost,
+        reward._id,
+        shopEvent,
+        vipDiscountPercent,
+        shopEvent ? 0 : saleDiscountPercent
+    );
 
     if (variant === 'featured') {
         return (
@@ -78,6 +82,11 @@ export const RewardCard: React.FC<RewardCardProps> = React.memo(({
                                 <Text style={styles.saleBadgeText}>-{activeSalePercent}%</Text>
                             </View>
                         )}
+                        {appliedVipPercent > 0 && (
+                            <View style={styles.featuredVipBadge}>
+                                <Text style={styles.vipBadgeText}>VIP -{appliedVipPercent}%</Text>
+                            </View>
+                        )}
                         {reward.stock !== undefined && reward.stock !== null && (
                             <Text style={styles.stockText}>Còn {reward.stock}</Text>
                         )}
@@ -90,6 +99,11 @@ export const RewardCard: React.FC<RewardCardProps> = React.memo(({
     return (
         <TouchableOpacity style={styles.gridItem} activeOpacity={0.85} onPress={() => onPress(reward)}>
             <View style={styles.iconInsetBox}>
+                {appliedVipPercent > 0 && (
+                    <View style={styles.gridVipBadge}>
+                        <Text style={styles.vipBadgeText}>VIP -{appliedVipPercent}%</Text>
+                    </View>
+                )}
                 {activeSalePercent > 0 && (
                     <View style={styles.gridSaleBadge}>
                         <Text style={styles.saleBadgeText}>-{activeSalePercent}%</Text>
@@ -175,6 +189,7 @@ const styles = StyleSheet.create({
         marginHorizontal: 2,
     },
     featuredSaleBadge: { backgroundColor: '#EF4444', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
+    featuredVipBadge: { backgroundColor: '#7C3AED', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
     gridSaleBadge: {
         position: 'absolute',
         top: 4,
@@ -185,7 +200,18 @@ const styles = StyleSheet.create({
         borderRadius: 6,
         zIndex: 5,
     },
+    gridVipBadge: {
+        position: 'absolute',
+        top: 4,
+        left: 4,
+        backgroundColor: '#7C3AED',
+        paddingHorizontal: 5,
+        paddingVertical: 1,
+        borderRadius: 6,
+        zIndex: 5,
+    },
     saleBadgeText: { fontSize: 9, fontWeight: '900', color: '#FFF' },
+    vipBadgeText: { fontSize: 9, fontWeight: '900', color: '#FFF' },
     stockText: { fontSize: 11, color: 'rgba(93,64,55,0.5)', marginLeft: 'auto' },
     gridItem: {
         width: (width - 48 - 12) / 2,

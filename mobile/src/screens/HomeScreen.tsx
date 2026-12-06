@@ -95,7 +95,9 @@ export default function HomeScreen() {
     }, []);
 
     useEffect(() => {
-        void syncWidgetSnapshot(plan, user, pendingCount);
+        if (plan) {
+            void syncWidgetSnapshot(plan, user, pendingCount);
+        }
     }, [plan, user, pendingCount]);
 
     const fetchData = async (isManualRefresh = false) => {
