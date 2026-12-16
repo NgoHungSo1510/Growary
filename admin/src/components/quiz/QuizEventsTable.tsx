@@ -107,7 +107,7 @@ export const QuizEventsTable: React.FC<QuizEventsTableProps> = ({
                         ⏹️ Kết thúc
                       </button>
                     )}
-                    {hasWeeklyRewards && !ev.isDistributed && (
+                    {ev.status !== 'upcoming' && hasWeeklyRewards && !ev.isDistributed && (
                       <button
                         className="btn btn--primary btn--sm"
                         disabled={isBusy}

@@ -6,7 +6,7 @@ interface QuizWeeklyConfigBarProps {
   loading?: boolean;
   savingConfig: boolean;
   creatingWeekly: boolean;
-  onUpdateConfig: (next: QuizWeeklyAutoConfigDTO) => Promise<void>;
+  onUpdateConfig: (next: QuizWeeklyAutoConfigDTO) => Promise<boolean>;
   onCreateWeekly: () => Promise<void>;
 }
 
@@ -28,10 +28,15 @@ export const QuizWeeklyConfigBar: React.FC<QuizWeeklyConfigBarProps> = ({
     setDraft(config);
   }, [config]);
 
+  const saveConfig = async (next: QuizWeeklyAutoConfigDTO) => {
+    const ok = await onUpdateConfig(next);
+    if (!ok) setDraft(config);
+  };
+
   const handleToggleAutoRotate = (checked: boolean) => {
     const next: QuizWeeklyAutoConfigDTO = { ...draft, autoRotateWeekly: checked };
     setDraft(next);
-    void onUpdateConfig(next);
+    void saveConfig(next);
   };
 
   const handleNumberChange = (
@@ -106,7 +111,7 @@ export const QuizWeeklyConfigBar: React.FC<QuizWeeklyConfigBarProps> = ({
               type="button"
               className="btn btn--secondary btn--sm"
               disabled={loading || savingConfig}
-              onClick={() => void onUpdateConfig(draft)}
+              onClick={() => void saveConfig(draft)}
             >
               {savingConfig ? 'Đang lưu...' : '💾 Lưu mặc định'}
             </button>

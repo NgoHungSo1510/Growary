@@ -27,7 +27,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           <button
             className="btn btn--primary"
             onClick={() => {
-              quiz.setEditEvent({
+              quiz.openEventModal({
                 status: 'upcoming',
                 colorBg: '#2563EB',
                 colorIcon: '#FFFFFF',
@@ -37,7 +37,6 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
                 attemptCooldownHours: 24,
                 questionsPerAttempt: 5,
               });
-              quiz.setShowEventModal(true);
             }}
           >
             + Tạo Sự Kiện
@@ -47,8 +46,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           <button
             className="btn btn--primary"
             onClick={() => {
-              quiz.setEditTopic({ colorAccent: '#2563EB', iconName: 'quiz', isActive: true });
-              quiz.setShowTopicModal(true);
+              quiz.openTopicModal({ colorAccent: '#2563EB', iconName: 'quiz', isActive: true });
             }}
           >
             + Thêm Chủ Đề
@@ -58,8 +56,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           <button
             className="btn btn--primary"
             onClick={() => {
-              quiz.setEditQuestion({ options: ['', '', '', ''], correctIndex: 0, difficulty: 'medium' });
-              quiz.setShowQuestionModal(true);
+              quiz.openQuestionModal({ options: ['', '', '', ''], correctIndex: 0, difficulty: 'medium' });
             }}
           >
             + Thêm Câu Hỏi
@@ -128,7 +125,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           <QuizEventsTable
             events={quiz.events}
             busyEventId={quiz.busyEventId}
-            onEdit={(ev) => { quiz.setEditEvent(ev); quiz.setShowEventModal(true); }}
+            onEdit={(ev) => quiz.openEventModal(ev)}
             onViewStats={(id) => { setTab('stats'); void quiz.loadStats(id); }}
             onStatusAction={quiz.requestStatusAction}
             onDistributeRewards={quiz.requestDistributeRewards}
@@ -141,7 +138,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
         <QuizTopicsTable
           topics={quiz.topics}
           requiredQuestions={requiredQuestions}
-          onEdit={(t) => { quiz.setEditTopic(t); quiz.setShowTopicModal(true); }}
+          onEdit={(t) => quiz.openTopicModal(t)}
         />
       )}
 
@@ -163,7 +160,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           onFilterGradeChange={(v) => { quiz.setFilterGrade(v); quiz.setQuestionPage(1); }}
           onSearchChange={(v) => { quiz.setSearchInput(v); quiz.setQuestionPage(1); }}
           onPageChange={quiz.setQuestionPage}
-          onEdit={(q) => { quiz.setEditQuestion(q); quiz.setShowQuestionModal(true); }}
+          onEdit={(q) => quiz.openQuestionModal(q)}
           onDelete={quiz.requestDeleteQuestion}
         />
       )}
@@ -181,14 +178,16 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
         isOpen={quiz.showEventModal}
         event={quiz.editEvent}
         mysteryBoxes={quiz.mysteryBoxes}
-        onClose={() => quiz.setShowEventModal(false)}
+        error={quiz.modalError}
+        onClose={quiz.closeEventModal}
         onSave={quiz.saveEvent}
         onChange={quiz.setEditEvent}
       />
       <QuizTopicModal
         isOpen={quiz.showTopicModal}
         topic={quiz.editTopic}
-        onClose={() => quiz.setShowTopicModal(false)}
+        error={quiz.modalError}
+        onClose={quiz.closeTopicModal}
         onSave={quiz.saveTopic}
         onChange={quiz.setEditTopic}
       />
@@ -196,7 +195,8 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
         isOpen={quiz.showQuestionModal}
         question={quiz.editQuestion}
         topics={quiz.topics}
-        onClose={() => quiz.setShowQuestionModal(false)}
+        error={quiz.modalError}
+        onClose={quiz.closeQuestionModal}
         onSave={quiz.saveQuestion}
         onChange={quiz.setEditQuestion}
       />

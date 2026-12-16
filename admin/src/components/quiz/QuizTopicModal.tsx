@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { QuizTopicDTO } from '@shared';
+import { QuizModalError } from './QuizModalError';
 
 interface QuizTopicModalProps {
   isOpen: boolean;
   topic: Partial<QuizTopicDTO> | null;
+  error?: string | null;
   onClose: () => void;
   onSave: (topic: Partial<QuizTopicDTO>) => Promise<void>;
   onChange: React.Dispatch<React.SetStateAction<Partial<QuizTopicDTO> | null>>;
@@ -12,6 +14,7 @@ interface QuizTopicModalProps {
 export const QuizTopicModal: React.FC<QuizTopicModalProps> = ({
   isOpen,
   topic,
+  error,
   onClose,
   onSave,
   onChange,
@@ -37,11 +40,11 @@ export const QuizTopicModal: React.FC<QuizTopicModalProps> = ({
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-backdrop" onClick={() => !isSubmitting && onClose()}>
       <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
         <div className="modal__header">
-          <h2>{topic._id ? 'Sửa Chủ Đề' : 'Thêm Chủ Đề'}</h2>
-          <button className="modal__close" onClick={onClose}>✕</button>
+          <h2 className="modal__title">{topic._id ? 'Sửa Chủ Đề' : 'Thêm Chủ Đề'}</h2>
+          <button className="modal__close" onClick={onClose} disabled={isSubmitting}>✕</button>
         </div>
         <div className="modal__body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {fields.map(({ label, key, type }) => (
@@ -74,6 +77,7 @@ export const QuizTopicModal: React.FC<QuizTopicModalProps> = ({
             <span style={{ fontSize: 14 }}>Bật chủ đề</span>
           </label>
         </div>
+        <QuizModalError error={error} />
         <div className="modal__footer">
           <button className="btn btn--secondary" onClick={onClose} disabled={isSubmitting}>
             Hủy

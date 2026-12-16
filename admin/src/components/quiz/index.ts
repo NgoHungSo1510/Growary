@@ -7,3 +7,4 @@ export * from './QuizQuestionsTable';
 export * from './QuizStatsView';
 export * from './QuizWeeklyConfigBar';
 export * from './QuizWeeklyRewardsFields';
+export * from './QuizModalError';

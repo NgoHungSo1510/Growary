@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { QuizEventDTO, QuizEventStatus } from '@shared';
 import { GachaMysteryBoxOption } from '../../services/gachaAdminService';
 import { QuizWeeklyRewardsFields } from './QuizWeeklyRewardsFields';
+import { QuizModalError } from './QuizModalError';
 
 interface QuizEventModalProps {
   isOpen: boolean;
   event: Partial<QuizEventDTO> | null;
   mysteryBoxes: GachaMysteryBoxOption[];
+  error?: string | null;
   onClose: () => void;
   onSave: (event: Partial<QuizEventDTO>) => Promise<void>;
   onChange: React.Dispatch<React.SetStateAction<Partial<QuizEventDTO> | null>>;
@@ -45,6 +47,7 @@ export const QuizEventModal: React.FC<QuizEventModalProps> = ({
   isOpen,
   event,
   mysteryBoxes,
+  error,
   onClose,
   onSave,
   onChange,
@@ -163,6 +166,7 @@ export const QuizEventModal: React.FC<QuizEventModalProps> = ({
             </span>
           </div>
         </div>
+        <QuizModalError error={error} />
         <div className="modal__footer">
           <button className="btn btn--secondary" onClick={onClose} disabled={isSubmitting}>
             Hủy

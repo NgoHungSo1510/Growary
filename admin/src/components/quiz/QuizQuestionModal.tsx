@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { QuizQuestionAdminDTO, QuizDifficulty } from '@shared';
+import { QuizModalError } from './QuizModalError';
 
 interface QuizQuestionModalProps {
   isOpen: boolean;
   question: Partial<QuizQuestionAdminDTO> | null;
   topics: { _id: string; name: string }[];
+  error?: string | null;
   onClose: () => void;
   onSave: (question: Partial<QuizQuestionAdminDTO>) => Promise<void>;
   onChange: React.Dispatch<React.SetStateAction<Partial<QuizQuestionAdminDTO> | null>>;
@@ -14,6 +16,7 @@ export const QuizQuestionModal: React.FC<QuizQuestionModalProps> = ({
   isOpen,
   question,
   topics,
+  error,
   onClose,
   onSave,
   onChange,
@@ -36,11 +39,11 @@ export const QuizQuestionModal: React.FC<QuizQuestionModalProps> = ({
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-backdrop" onClick={() => !isSubmitting && onClose()}>
       <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
         <div className="modal__header">
-          <h2>{question._id ? 'Sửa Câu Hỏi' : 'Thêm Câu Hỏi'}</h2>
-          <button className="modal__close" onClick={onClose}>✕</button>
+          <h2 className="modal__title">{question._id ? 'Sửa Câu Hỏi' : 'Thêm Câu Hỏi'}</h2>
+          <button className="modal__close" onClick={onClose} disabled={isSubmitting}>✕</button>
         </div>
         <div className="modal__body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -115,6 +118,7 @@ export const QuizQuestionModal: React.FC<QuizQuestionModalProps> = ({
             </select>
           </div>
         </div>
+        <QuizModalError error={error} />
         <div className="modal__footer">
           <button className="btn btn--secondary" onClick={onClose} disabled={isSubmitting}>
             Hủy

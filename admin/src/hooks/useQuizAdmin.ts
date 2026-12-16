@@ -48,6 +48,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
   const [creatingWeekly, setCreatingWeekly] = useState(false);
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const [editEvent, setEditEvent] = useState<Partial<QuizEventDTO> | null>(null);
   const [showEventModal, setShowEventModal] = useState(false);
@@ -126,14 +127,49 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
     if (activeTab === 'questions') void fetchQuestions();
   }, [activeTab, fetchQuestions]);
 
-  const updateWeeklyConfig = async (next: QuizWeeklyAutoConfigDTO) => {
+  const openEventModal = (ev: Partial<QuizEventDTO> | null) => {
+    setModalError(null);
+    setEditEvent(ev);
+    setShowEventModal(true);
+  };
+
+  const closeEventModal = () => {
+    setModalError(null);
+    setShowEventModal(false);
+  };
+
+  const openTopicModal = (topic: Partial<QuizTopicDTO> | null) => {
+    setModalError(null);
+    setEditTopic(topic);
+    setShowTopicModal(true);
+  };
+
+  const closeTopicModal = () => {
+    setModalError(null);
+    setShowTopicModal(false);
+  };
+
+  const openQuestionModal = (question: Partial<QuizQuestionAdminDTO> | null) => {
+    setModalError(null);
+    setEditQuestion(question);
+    setShowQuestionModal(true);
+  };
+
+  const closeQuestionModal = () => {
+    setModalError(null);
+    setShowQuestionModal(false);
+  };
+
+  const updateWeeklyConfig = async (next: QuizWeeklyAutoConfigDTO): Promise<boolean> => {
     try {
       setSavingConfig(true);
       const res = await quizService.updateWeeklyConfig(next);
       setWeeklyConfig(res.config);
       setNotice({ type: 'success', text: 'Đã cập nhật cấu hình cuộc thi Quiz tuần.' });
+      return true;
     } catch (err: unknown) {
       setNotice({ type: 'error', text: getErrorMsg(err, 'Lỗi cập nhật cấu hình tuần') });
+      return false;
     } finally {
       setSavingConfig(false);
     }
@@ -153,8 +189,13 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
   };
 
   const saveEvent = async (eventData: Partial<QuizEventDTO>) => {
-    if (!eventData?.title || !eventData.startTime || !eventData.endTime) {
-      setNotice({ type: 'error', text: 'Vui lòng nhập đủ Tên, Thời gian bắt đầu, Thời gian kết thúc' });
+    setModalError(null);
+    if (!eventData?.title?.trim() || !eventData.startTime || !eventData.endTime) {
+      setModalError('Vui lòng nhập đủ Tên, Thời gian bắt đầu, Thời gian kết thúc');
+      return;
+    }
+    if (new Date(eventData.endTime).getTime() <= new Date(eventData.startTime).getTime()) {
+      setModalError('Thời gian kết thúc phải sau thời gian bắt đầu');
       return;
     }
     try {
@@ -163,12 +204,13 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       } else {
         await quizService.createQuizEvent(eventData);
       }
+      setModalError(null);
       setShowEventModal(false);
       setEditEvent(null);
       setNotice({ type: 'success', text: 'Đã lưu sự kiện quiz.' });
       await fetchMeta();
     } catch (err: unknown) {
-      setNotice({ type: 'error', text: getErrorMsg(err, 'Lỗi lưu sự kiện') });
+      setModalError(getErrorMsg(err, 'Lỗi lưu sự kiện'));
     }
   };
 
@@ -260,24 +302,31 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
   };
 
   const saveTopic = async (topicData: Partial<QuizTopicDTO>) => {
-    if (!topicData?.name) {
-      setNotice({ type: 'error', text: 'Nhập tên chủ đề' });
+    setModalError(null);
+    if (!topicData?.name?.trim()) {
+      setModalError('Vui lòng nhập tên chủ đề');
       return;
     }
     try {
       if (topicData._id) await quizService.updateQuizTopic(topicData._id, topicData);
       else await quizService.createQuizTopic(topicData);
+      setModalError(null);
       setShowTopicModal(false);
       setEditTopic(null);
       await fetchMeta();
     } catch (err: unknown) {
-      setNotice({ type: 'error', text: getErrorMsg(err, 'Lỗi lưu chủ đề') });
+      setModalError(getErrorMsg(err, 'Lỗi lưu chủ đề'));
     }
   };
 
   const saveQuestion = async (qData: Partial<QuizQuestionAdminDTO>) => {
-    if (!qData?.topic || !qData.question || !qData.options || qData.options.length !== 4 || qData.correctIndex === undefined) {
-      setNotice({ type: 'error', text: 'Nhập đủ chủ đề, câu hỏi, đúng 4 đáp án và đáp án đúng' });
+    setModalError(null);
+    const validOptions =
+      Array.isArray(qData?.options) &&
+      qData.options.length === 4 &&
+      qData.options.every((opt) => opt.trim().length > 0);
+    if (!qData?.topic || !qData.question?.trim() || !validOptions || qData.correctIndex === undefined) {
+      setModalError('Nhập đủ chủ đề, câu hỏi, đúng 4 đáp án và đáp án đúng');
       return;
     }
     try {
@@ -285,11 +334,12 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       const payload = { ...qData, topic: topicId };
       if (qData._id) await quizService.updateQuizQuestion(qData._id, payload);
       else await quizService.createQuizQuestion(payload);
+      setModalError(null);
       setShowQuestionModal(false);
       setEditQuestion(null);
       await Promise.all([fetchMeta(), fetchQuestions()]);
     } catch (err: unknown) {
-      setNotice({ type: 'error', text: getErrorMsg(err, 'Lỗi lưu câu hỏi') });
+      setModalError(getErrorMsg(err, 'Lỗi lưu câu hỏi'));
     }
   };
 
@@ -333,12 +383,12 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
 
   return {
     events, topics, mysteryBoxes, weeklyConfig, loadingMeta, savingConfig, creatingWeekly, busyEventId,
-    notice, setNotice, editEvent, setEditEvent, showEventModal, setShowEventModal,
-    editTopic, setEditTopic, showTopicModal, setShowTopicModal,
+    notice, setNotice, modalError, editEvent, setEditEvent, showEventModal, openEventModal, closeEventModal,
+    editTopic, setEditTopic, showTopicModal, openTopicModal, closeTopicModal,
     questions, filterTopicId, setFilterTopicId, filterDifficulty, setFilterDifficulty,
     filterGrade, setFilterGrade, searchInput, setSearchInput, questionPage, setQuestionPage,
     questionTotal, questionTotalPages, loadingQuestions, editQuestion, setEditQuestion,
-    showQuestionModal, setShowQuestionModal, stats, statsEventId,
+    showQuestionModal, openQuestionModal, closeQuestionModal, stats, statsEventId,
     confirmState, setConfirmState, confirmLoading, executeConfirm,
     updateWeeklyConfig, createWeeklyEvent, saveEvent, requestStatusAction,
     requestDistributeRewards, requestDeleteEvent, saveTopic, saveQuestion,
