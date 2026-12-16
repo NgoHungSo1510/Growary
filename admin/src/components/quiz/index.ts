@@ -5,3 +5,5 @@ export * from './QuizEventsTable';
 export * from './QuizTopicsTable';
 export * from './QuizQuestionsTable';
 export * from './QuizStatsView';
+export * from './QuizWeeklyConfigBar';
+export * from './QuizWeeklyRewardsFields';

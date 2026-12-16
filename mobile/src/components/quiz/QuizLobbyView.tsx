@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { QuizStatusResponse } from '@shared';
 import { COLORS, SHADOWS } from '../../theme';
+import { QuizWeeklyRewardsBanner } from './QuizWeeklyRewardsBanner';
 
 export interface QuizLobbyViewProps {
     status: QuizStatusResponse;
@@ -106,6 +107,11 @@ export const QuizLobbyView: React.FC<QuizLobbyViewProps> = ({
                     </View>
                 </View>
             </LinearGradient>
+
+            {/* Weekly Top 1-2-3 Chest Rewards */}
+            {event.weeklyRewards && (
+                <QuizWeeklyRewardsBanner weeklyRewards={event.weeklyRewards} />
+            )}
 
             {/* In-progress Notice */}
             {hasResume && (

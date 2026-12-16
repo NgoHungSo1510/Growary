@@ -2,9 +2,11 @@ import { httpClient } from './client';
 import {
     QuizDifficulty,
     QuizEventDTO,
+    QuizEventStatus,
     QuizTopicAdminDTO,
     QuizTopicDTO,
     QuizQuestionAdminDTO,
+    QuizWeeklyAutoConfigDTO,
 } from '@shared';
 
 export interface QuizEventStatsDTO {
@@ -12,6 +14,22 @@ export interface QuizEventStatsDTO {
     totalAttempts: number;
     avgCorrect: string;
     totalCoinsDistributed: number;
+}
+
+export interface WeeklyQuizWinnerDTO {
+    rank: number;
+    userId: string;
+    score: number;
+    boxName: string;
+}
+
+export interface DistributeQuizRewardsResponse {
+    alreadyDistributed: boolean;
+    result: {
+        eventId: string;
+        distributedCount: number;
+        winners: WeeklyQuizWinnerDTO[];
+    };
 }
 
 export interface GetQuizQuestionsParams {
@@ -175,5 +193,54 @@ export const quizService = {
      */
     async getQuizEventStats(eventId: string): Promise<QuizEventStatsDTO> {
         return httpClient.get<QuizEventStatsDTO>(`/admin/quiz/events/${eventId}/stats`);
+    },
+
+    /**
+     * Transitions the lifecycle status of a quiz event (upcoming, active, paused, completed).
+     *
+     * @param id Quiz event ID
+     * @param status Target lifecycle status
+     * @returns Updated quiz event DTO
+     */
+    async updateEventStatus(id: string, status: QuizEventStatus): Promise<{ event: QuizEventDTO }> {
+        return httpClient.patch<{ event: QuizEventDTO }>(`/admin/quiz/events/${id}/status`, { status });
+    },
+
+    /**
+     * Reads the weekly quiz auto-rotation configuration.
+     *
+     * @returns Object containing normalized weekly auto-rotation config
+     */
+    async getWeeklyConfig(): Promise<{ config: QuizWeeklyAutoConfigDTO }> {
+        return httpClient.get<{ config: QuizWeeklyAutoConfigDTO }>('/admin/quiz/weekly-config');
+    },
+
+    /**
+     * Updates the weekly quiz auto-rotation configuration.
+     *
+     * @param data Weekly auto-rotation config payload
+     * @returns Object containing saved weekly auto-rotation config
+     */
+    async updateWeeklyConfig(data: QuizWeeklyAutoConfigDTO): Promise<{ config: QuizWeeklyAutoConfigDTO }> {
+        return httpClient.put<{ config: QuizWeeklyAutoConfigDTO }>('/admin/quiz/weekly-config', data);
+    },
+
+    /**
+     * Manually creates the current VN week's quiz contest with default Top 1-2-3 rewards.
+     *
+     * @returns Created weekly quiz event DTO
+     */
+    async createWeeklyEvent(): Promise<{ event: QuizEventDTO }> {
+        return httpClient.post<{ event: QuizEventDTO }>('/admin/quiz/events/create-weekly');
+    },
+
+    /**
+     * Triggers idempotent Top 1-2-3 reward distribution for a quiz event.
+     *
+     * @param id Quiz event ID
+     * @returns Distribution summary and alreadyDistributed flag
+     */
+    async distributeEventRewards(id: string): Promise<DistributeQuizRewardsResponse> {
+        return httpClient.post<DistributeQuizRewardsResponse>(`/admin/quiz/events/${id}/distribute-rewards`);
     },
 };

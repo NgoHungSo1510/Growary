@@ -10,12 +10,14 @@ import {
     SafeAreaView,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { QuizLeaderboardResponse, QuizLeaderboardEntry } from '@shared';
+import { QuizLeaderboardResponse, QuizLeaderboardEntry, QuizWeeklyRewardsDTO } from '@shared';
 import { COLORS, SHADOWS } from '../../theme';
+import { QuizWeeklyRewardsBanner } from './QuizWeeklyRewardsBanner';
 
 export interface QuizLeaderboardModalProps {
     visible: boolean;
     data: QuizLeaderboardResponse | null;
+    weeklyRewards?: QuizWeeklyRewardsDTO | null;
     onClose: () => void;
 }
 
@@ -85,6 +87,7 @@ LeaderboardRow.displayName = 'LeaderboardRow';
 export const QuizLeaderboardModal: React.FC<QuizLeaderboardModalProps> = ({
     visible,
     data,
+    weeklyRewards,
     onClose,
 }) => {
     const entries = data?.entries || [];
@@ -126,6 +129,11 @@ export const QuizLeaderboardModal: React.FC<QuizLeaderboardModalProps> = ({
                     keyExtractor={(item) => item.userId}
                     renderItem={renderItem}
                     contentContainerStyle={styles.listContent}
+                    ListHeaderComponent={
+                        weeklyRewards ? (
+                            <QuizWeeklyRewardsBanner weeklyRewards={weeklyRewards} compact />
+                        ) : null
+                    }
                     ListEmptyComponent={
                         <View style={styles.emptyView}>
                             <MaterialIcons name="leaderboard" size={56} color="#D1D5DB" />

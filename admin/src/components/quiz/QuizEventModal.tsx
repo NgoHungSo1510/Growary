@@ -1,17 +1,50 @@
 import React, { useState } from 'react';
-import { QuizEventDTO } from '@shared';
+import { QuizEventDTO, QuizEventStatus } from '@shared';
+import { GachaMysteryBoxOption } from '../../services/gachaAdminService';
+import { QuizWeeklyRewardsFields } from './QuizWeeklyRewardsFields';
 
 interface QuizEventModalProps {
   isOpen: boolean;
   event: Partial<QuizEventDTO> | null;
+  mysteryBoxes: GachaMysteryBoxOption[];
   onClose: () => void;
   onSave: (event: Partial<QuizEventDTO>) => Promise<void>;
   onChange: React.Dispatch<React.SetStateAction<Partial<QuizEventDTO> | null>>;
 }
 
+/**
+ * Formats an ISO timestamp string into local `YYYY-MM-DDTHH:mm` for `<input type="datetime-local">`.
+ */
+export function toDateTimeLocalValue(iso?: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function toIsoFromLocalInput(localValue: string): string {
+  if (!localValue) return '';
+  const parsed = new Date(localValue);
+  return Number.isNaN(parsed.getTime()) ? localValue : parsed.toISOString();
+}
+
+const TEXT_FIELDS: { label: string; key: keyof QuizEventDTO; type: 'text' | 'number' | 'color' }[] = [
+  { label: 'Tên sự kiện *', key: 'title', type: 'text' },
+  { label: 'Mô tả', key: 'description', type: 'text' },
+  { label: 'Xu / câu đúng', key: 'rewardPerCorrect', type: 'number' },
+  { label: 'Số lượt / user', key: 'maxAttemptsPerUser', type: 'number' },
+  { label: 'Giờ hồi lượt', key: 'attemptCooldownHours', type: 'number' },
+  { label: 'Số câu / lượt', key: 'questionsPerAttempt', type: 'number' },
+  { label: 'Màu nền (hex)', key: 'colorBg', type: 'color' },
+  { label: 'Màu icon (hex)', key: 'colorIcon', type: 'color' },
+  { label: 'MaterialIcon name', key: 'iconName', type: 'text' },
+];
+
 export const QuizEventModal: React.FC<QuizEventModalProps> = ({
   isOpen,
   event,
+  mysteryBoxes,
   onClose,
   onSave,
   onChange,
@@ -20,54 +53,101 @@ export const QuizEventModal: React.FC<QuizEventModalProps> = ({
 
   if (!isOpen || !event) return null;
 
-  const fields: { label: string; key: keyof QuizEventDTO; type: string }[] = [
-    { label: 'Tên sự kiện *', key: 'title', type: 'text' },
-    { label: 'Mô tả', key: 'description', type: 'text' },
-    { label: 'Thời gian bắt đầu *', key: 'startTime', type: 'datetime-local' },
-    { label: 'Thời gian kết thúc *', key: 'endTime', type: 'datetime-local' },
-    { label: 'Xu / câu đúng', key: 'rewardPerCorrect', type: 'number' },
-    { label: 'Số lượt / user', key: 'maxAttemptsPerUser', type: 'number' },
-    { label: 'Giờ hồi lượt', key: 'attemptCooldownHours', type: 'number' },
-    { label: 'Số câu / lượt', key: 'questionsPerAttempt', type: 'number' },
-    { label: 'Màu nền (hex)', key: 'colorBg', type: 'color' },
-    { label: 'Màu icon (hex)', key: 'colorIcon', type: 'color' },
-    { label: 'MaterialIcon name', key: 'iconName', type: 'text' },
-  ];
-
   const handleSave = async () => {
     try {
       setIsSubmitting(true);
-      await onSave(event);
+      await onSave({
+        ...event,
+        startTime: event.startTime ? toIsoFromLocalInput(event.startTime) : event.startTime,
+        endTime: event.endTime ? toIsoFromLocalInput(event.endTime) : event.endTime,
+      });
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
+    <div className="modal-backdrop" onClick={() => !isSubmitting && onClose()}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 600 }}>
         <div className="modal__header">
-          <h2>{event._id ? 'Sửa Sự Kiện Quiz' : 'Tạo Sự Kiện Quiz'}</h2>
-          <button className="modal__close" onClick={onClose}>✕</button>
+          <h2 className="modal__title">{event._id ? 'Sửa Sự Kiện Quiz' : 'Tạo Sự Kiện Quiz'}</h2>
+          <button className="modal__close" onClick={onClose} disabled={isSubmitting}>✕</button>
         </div>
         <div className="modal__body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {fields.map(({ label, key, type }) => (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>Thời gian bắt đầu *</label>
+              <input
+                type="datetime-local"
+                value={toDateTimeLocalValue(event.startTime)}
+                onChange={(e) =>
+                  onChange((prev) => ({
+                    ...prev!,
+                    startTime: toIsoFromLocalInput(e.target.value),
+                  }))
+                }
+              />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>Thời gian kết thúc *</label>
+              <input
+                type="datetime-local"
+                value={toDateTimeLocalValue(event.endTime)}
+                onChange={(e) =>
+                  onChange((prev) => ({
+                    ...prev!,
+                    endTime: toIsoFromLocalInput(e.target.value),
+                  }))
+                }
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label style={{ fontSize: 13, fontWeight: 700 }}>Trạng thái</label>
+            <select
+              value={event.status ?? 'upcoming'}
+              onChange={(e) =>
+                onChange((prev) => ({
+                  ...prev!,
+                  status: e.target.value as QuizEventStatus,
+                }))
+              }
+            >
+              <option value="upcoming">Sắp mở</option>
+              <option value="active">Đang diễn ra</option>
+              <option value="paused">⏸️ Tạm dừng</option>
+              <option value="completed">Đã kết thúc</option>
+            </select>
+          </div>
+
+          {TEXT_FIELDS.map(({ label, key, type }) => (
             <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, fontWeight: 'bold' }}>{label}</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{label}</label>
               <input
                 type={type}
                 value={(event[key] as string | number | undefined) ?? ''}
-                onChange={e =>
-                  onChange(prev => ({
+                onChange={(e) =>
+                  onChange((prev) => ({
                     ...prev!,
                     [key]: type === 'number' ? Number(e.target.value) : e.target.value,
                   }))
                 }
-                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14 }}
               />
             </div>
           ))}
-          {/* Color preview */}
+
+          <QuizWeeklyRewardsFields
+            weeklyRewards={event.weeklyRewards}
+            mysteryBoxes={mysteryBoxes}
+            onChange={(nextRewards) =>
+              onChange((prev) => ({
+                ...prev!,
+                weeklyRewards: nextRewards,
+              }))
+            }
+          />
+
           <div
             style={{
               display: 'flex',
@@ -78,7 +158,7 @@ export const QuizEventModal: React.FC<QuizEventModalProps> = ({
               background: event.colorBg || '#2563EB',
             }}
           >
-            <span style={{ fontSize: 13, color: event.colorIcon || '#FFF', fontWeight: 'bold' }}>
+            <span style={{ fontSize: 13, color: event.colorIcon || '#FFF', fontWeight: 700 }}>
               Preview màu: {event.title || 'Sự kiện Quiz'}
             </span>
           </div>

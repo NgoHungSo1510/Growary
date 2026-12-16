@@ -164,6 +164,7 @@ export default function QuizEventScreen() {
                             totalSeconds={session.questionTimeSec || 30}
                             selectedIndex={selectedIndex}
                             correctIndex={lastAnswer?.correctIndex ?? null}
+                            explanation={lastAnswer?.explanation ?? session.questions[currentIndex].explanation}
                             locked={phase === 'answer_reveal'}
                             onSelect={answer}
                         />
@@ -184,6 +185,7 @@ export default function QuizEventScreen() {
             <QuizLeaderboardModal
                 visible={showLeaderboard}
                 data={leaderboard}
+                weeklyRewards={status?.event?.weeklyRewards}
                 onClose={handleCloseLeaderboard}
             />
         </SafeAreaView>
