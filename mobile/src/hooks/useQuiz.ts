@@ -16,6 +16,7 @@ import {
     getCachedSnapshot,
     getCachedSnapshotSync,
     setCachedSnapshot,
+    removeCachedSnapshot,
     SNAPSHOT_KEYS,
 } from '../services/offlineSnapshotStore';
 import {
@@ -29,6 +30,7 @@ export type QuizPhase = 'loading' | 'lobby' | 'countdown' | 'question' | 'answer
 export interface UseQuizReturn {
     phase: QuizPhase;
     status: QuizStatusResponse | null;
+    inactiveMessage: string | null;
     session: QuizSessionDTO | null;
     currentIndex: number;
     timeLeft: number;
@@ -49,9 +51,12 @@ export interface UseQuizReturn {
 const COUNTDOWN_SECONDS = 3;
 const ANSWER_REVEAL_MS = 3000;
 const DEFAULT_QUESTION_TIME_SEC = 30;
+const QUIZ_INACTIVE_MESSAGE = 'Cuộc thi hiện đang tạm dừng hoặc chưa mở';
 
 /**
  * Custom React Hook managing Quiz state machine, timing, and API orchestration.
+ *
+ * @returns Quiz state, active status message, and action handlers
  */
 export function useQuiz(): UseQuizReturn {
     const initialCachedStatus = getCachedSnapshotSync<QuizStatusResponse>(SNAPSHOT_KEYS.QUIZ_STATUS);
@@ -110,7 +115,11 @@ export function useQuiz(): UseQuizReturn {
                 statusRef.current = res.value;
                 setStatus(res.value);
                 setPhase('lobby');
-                await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS, res.value);
+                if (res.value.hasActiveEvent) {
+                    await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS, res.value);
+                } else {
+                    await removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS);
+                }
             } else if (res.status === 'rejected' && isMountedRef.current) {
                 setPhase('lobby');
                 if (!statusRef.current) {
@@ -119,7 +128,11 @@ export function useQuiz(): UseQuizReturn {
             }
 
             if (packRes.status === 'fulfilled') {
-                await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK, packRes.value);
+                if (packRes.value.hasActiveEvent) {
+                    await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK, packRes.value);
+                } else {
+                    await removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK);
+                }
             }
         } catch (error) {
             if (isMountedRef.current) {
@@ -238,7 +251,15 @@ export function useQuiz(): UseQuizReturn {
                             offlineContextRef.current = null;
                         } else {
                             completeRes = await quizService.completeAttempt(currentSession.attemptId);
-                            quizService.getStatus().then((st) => { if (isMountedRef.current) setStatus(st); }).catch(() => undefined);
+                            quizService
+                                .getStatus()
+                                .then((st) => {
+                                    if (isMountedRef.current) setStatus(st);
+                                    if (!st.hasActiveEvent) {
+                                        void removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS);
+                                    }
+                                })
+                                .catch(() => undefined);
                         }
                         if (isMountedRef.current) {
                             setResult(completeRes);
@@ -346,8 +367,10 @@ export function useQuiz(): UseQuizReturn {
         }
     }, [status?.event?._id]);
 
+    const inactiveMessage = status && !status.hasActiveEvent ? QUIZ_INACTIVE_MESSAGE : null;
+
     return {
-        phase, status, session, currentIndex, timeLeft, countdown,
+        phase, status, inactiveMessage, session, currentIndex, timeLeft, countdown,
         selectedIndex, lastAnswer, streakCount, result, leaderboard,
         isBusy, start, answer, backToLobby, loadLeaderboard,
     };

@@ -32,6 +32,7 @@ export default function QuizEventScreen() {
     const {
         phase,
         status,
+        inactiveMessage,
         session,
         currentIndex,
         timeLeft,
@@ -133,6 +134,7 @@ export default function QuizEventScreen() {
                 {phase === 'lobby' && status && (
                     <QuizLobbyView
                         status={status}
+                        inactiveMessage={inactiveMessage}
                         isBusy={isBusy}
                         onStart={start}
                         onOpenLeaderboard={handleOpenLeaderboard}

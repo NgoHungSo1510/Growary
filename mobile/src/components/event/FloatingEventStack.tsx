@@ -13,7 +13,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiService } from '../../services/api';
 import { quizService } from '../../services/quizService';
-import { getCachedSnapshot, SNAPSHOT_KEYS } from '../../services/offlineSnapshotStore';
+import { getCachedSnapshot, removeCachedSnapshot, SNAPSHOT_KEYS } from '../../services/offlineSnapshotStore';
 import { formatEventRemainingTime, getEndOfCurrentWeekVN } from '../../utils/eventCountdown';
 
 interface BossItem {
@@ -36,6 +36,7 @@ export const FloatingEventStack = memo(function FloatingEventStack() {
     const [seasonEndDate, setSeasonEndDate] = useState<string | null>(null);
 
     // 3. Quiz state
+    const [quizActive, setQuizActive] = useState<boolean>(false);
     const [quizTarget, setQuizTarget] = useState<string | null>(null);
     const [quizAttempts, setQuizAttempts] = useState<number>(0);
 
@@ -69,8 +70,11 @@ export const FloatingEventStack = memo(function FloatingEventStack() {
             }
             if (cachedQuiz?.hasActiveEvent) {
                 const left = cachedQuiz.attemptsLeft ?? 0;
+                setQuizActive(true);
                 setQuizAttempts(left);
                 setQuizTarget((left > 0 ? cachedQuiz.event?.endTime : cachedQuiz.nextRechargeAt) || null);
+            } else {
+                setQuizActive(false);
             }
         } catch {
             // silent fallback
@@ -96,17 +100,20 @@ export const FloatingEventStack = memo(function FloatingEventStack() {
             // silent fallback
         }
 
-        // Fetch Quiz
         try {
             const quizRes = await quizService.getStatus();
             if (quizRes?.hasActiveEvent) {
+                setQuizActive(true);
                 setQuizAttempts(quizRes.attemptsLeft);
                 const target = quizRes.attemptsLeft > 0 ? quizRes.event?.endTime : quizRes.nextRechargeAt;
                 setQuizTarget(target || null);
+            } else {
+                setQuizActive(false);
+                setQuizAttempts(0);
+                setQuizTarget(null);
+                await removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS);
             }
-        } catch {
-            // silent fallback
-        }
+        } catch { /* silent fallback */ }
     }, []);
 
     useEffect(() => {
@@ -185,26 +192,27 @@ export const FloatingEventStack = memo(function FloatingEventStack() {
                 </View>
             </TouchableOpacity>
 
-            {/* 3. Event Thử Thách Trí Tuệ */}
-            <TouchableOpacity
-                activeOpacity={0.85}
-                style={styles.itemWrapper}
-                onPress={() => navigation.navigate('QuizEvent')}
-            >
-                <View style={styles.circleButton}>
-                    <LinearGradient colors={['#2563EB', '#1D4ED8']} style={styles.gradient}>
-                        <MaterialIcons name="psychology" size={26} color="#FFF" />
-                        {quizAttempts > 0 && (
-                            <View style={styles.counterBadge}>
-                                <Text style={styles.counterText}>{quizAttempts}</Text>
-                            </View>
-                        )}
-                    </LinearGradient>
-                </View>
-                <View style={[styles.timeBadge, { backgroundColor: '#1E3A8A' }]}>
-                    <Text style={styles.timeBadgeText}>{quizCountdown.badgeText}</Text>
-                </View>
-            </TouchableOpacity>
+            {quizActive && (
+                <TouchableOpacity
+                    activeOpacity={0.85}
+                    style={styles.itemWrapper}
+                    onPress={() => navigation.navigate('QuizEvent')}
+                >
+                    <View style={styles.circleButton}>
+                        <LinearGradient colors={['#2563EB', '#1D4ED8']} style={styles.gradient}>
+                            <MaterialIcons name="psychology" size={26} color="#FFF" />
+                            {quizAttempts > 0 && (
+                                <View style={styles.counterBadge}>
+                                    <Text style={styles.counterText}>{quizAttempts}</Text>
+                                </View>
+                            )}
+                        </LinearGradient>
+                    </View>
+                    <View style={[styles.timeBadge, { backgroundColor: '#1E3A8A' }]}>
+                        <Text style={styles.timeBadgeText}>{quizCountdown.badgeText}</Text>
+                    </View>
+                </TouchableOpacity>
+            )}
 
             {/* 4. Event Vòng Quay */}
             <TouchableOpacity
