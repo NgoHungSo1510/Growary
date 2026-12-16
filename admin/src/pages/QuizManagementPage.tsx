@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
+  QuizDifficulty,
   QuizEventDTO,
   QuizTopicAdminDTO,
   QuizTopicDTO,
@@ -17,23 +18,31 @@ import {
 } from '../components/quiz';
 
 type Tab = 'events' | 'topics' | 'questions' | 'stats';
+const QUESTIONS_PAGE_LIMIT = 25;
 
 export default function QuizManagementPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [tab, setTab] = useState<Tab>('events');
 
-  // ── Events state ──
+  // ── Events & Topics state ──
   const [events, setEvents] = useState<QuizEventDTO[]>([]);
   const [editEvent, setEditEvent] = useState<Partial<QuizEventDTO> | null>(null);
   const [showEventModal, setShowEventModal] = useState(false);
 
-  // ── Topics state ──
   const [topics, setTopics] = useState<QuizTopicAdminDTO[]>([]);
   const [editTopic, setEditTopic] = useState<Partial<QuizTopicDTO> | null>(null);
   const [showTopicModal, setShowTopicModal] = useState(false);
 
-  // ── Questions state ──
+  // ── Questions paginated state (lazy loaded when tab === 'questions') ──
   const [questions, setQuestions] = useState<QuizQuestionAdminDTO[]>([]);
   const [filterTopicId, setFilterTopicId] = useState('');
+  const [filterDifficulty, setFilterDifficulty] = useState<QuizDifficulty | ''>('');
+  const [filterGrade, setFilterGrade] = useState<number | ''>('');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [questionPage, setQuestionPage] = useState(1);
+  const [questionTotal, setQuestionTotal] = useState(0);
+  const [questionTotalPages, setQuestionTotalPages] = useState(1);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [editQuestion, setEditQuestion] = useState<Partial<QuizQuestionAdminDTO> | null>(null);
   const [showQuestionModal, setShowQuestionModal] = useState(false);
 
@@ -41,25 +50,56 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
   const [stats, setStats] = useState<QuizEventStatsDTO | null>(null);
   const [statsEventId, setStatsEventId] = useState('');
 
-  useEffect(() => {
-    fetchAll();
-  }, []);
-
-  const fetchAll = async () => {
+  const fetchMeta = useCallback(async () => {
     try {
-      const [evRes, topRes, qRes] = await Promise.all([
+      const [evRes, topRes] = await Promise.all([
         quizService.getQuizEvents(),
         quizService.getQuizTopics(),
-        quizService.getQuizQuestions(),
       ]);
       setEvents(evRes.events);
       setTopics(topRes.topics);
-      setQuestions(qRes.questions);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi tải dữ liệu';
-      alert(msg);
+      alert(err instanceof Error ? err.message : 'Lỗi tải dữ liệu');
     }
-  };
+  }, []);
+
+  const fetchQuestions = useCallback(async () => {
+    try {
+      setLoadingQuestions(true);
+      const res = await quizService.getQuizQuestions({
+        page: questionPage,
+        limit: QUESTIONS_PAGE_LIMIT,
+        topicId: filterTopicId || undefined,
+        difficulty: filterDifficulty || undefined,
+        grade: filterGrade,
+        search: debouncedSearch || undefined,
+      });
+      setQuestions(res.questions);
+      setQuestionTotal(res.total);
+      setQuestionTotalPages(res.totalPages);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Lỗi tải danh sách câu hỏi');
+    } finally {
+      setLoadingQuestions(false);
+    }
+  }, [questionPage, filterTopicId, filterDifficulty, filterGrade, debouncedSearch]);
+
+  useEffect(() => {
+    fetchMeta();
+  }, [fetchMeta]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    if (tab === 'questions') {
+      fetchQuestions();
+    }
+  }, [tab, fetchQuestions]);
 
   // ────────── TAB: EVENTS ──────────
   const saveEvent = async (eventData: Partial<QuizEventDTO>) => {
@@ -75,7 +115,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
       }
       setShowEventModal(false);
       setEditEvent(null);
-      await fetchAll();
+      await fetchMeta();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Lỗi lưu sự kiện');
     }
@@ -85,7 +125,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
     if (!confirm('Xóa sự kiện quiz này?')) return;
     try {
       await quizService.deleteQuizEvent(id);
-      await fetchAll();
+      await fetchMeta();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Lỗi xóa sự kiện');
     }
@@ -105,7 +145,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
       }
       setShowTopicModal(false);
       setEditTopic(null);
-      await fetchAll();
+      await fetchMeta();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Lỗi lưu chủ đề');
     }
@@ -113,13 +153,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
 
   // ────────── TAB: QUESTIONS ──────────
   const saveQuestion = async (qData: Partial<QuizQuestionAdminDTO>) => {
-    if (
-      !qData?.topic ||
-      !qData.question ||
-      !qData.options ||
-      qData.options.length !== 4 ||
-      qData.correctIndex === undefined
-    ) {
+    if (!qData?.topic || !qData.question || !qData.options || qData.options.length !== 4 || qData.correctIndex === undefined) {
       alert('Nhập đủ chủ đề, câu hỏi, đúng 4 đáp án và đáp án đúng');
       return;
     }
@@ -133,7 +167,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
       }
       setShowQuestionModal(false);
       setEditQuestion(null);
-      await fetchAll();
+      await Promise.all([fetchMeta(), fetchQuestions()]);
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Lỗi lưu câu hỏi');
     }
@@ -143,7 +177,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
     if (!confirm('Xóa câu hỏi?')) return;
     try {
       await quizService.deleteQuizQuestion(id);
-      await fetchAll();
+      await Promise.all([fetchMeta(), fetchQuestions()]);
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Lỗi xóa câu hỏi');
     }
@@ -211,11 +245,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
         )}
       </div>
 
-      {/* Tab Navigation */}
-      <div
-        className="tab-bar"
-        style={{ display: 'flex', gap: 8, marginBottom: 24, borderBottom: '2px solid var(--border)' }}
-      >
+      <div className="tab-bar" style={{ display: 'flex', gap: 8, marginBottom: 24, borderBottom: '2px solid var(--border)' }}>
         {(['events', 'topics', 'questions', 'stats'] as Tab[]).map((t) => (
           <button
             key={t}
@@ -237,7 +267,6 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
         ))}
       </div>
 
-      {/* Tab Panels */}
       {tab === 'events' && (
         <QuizEventsTable
           events={events}
@@ -260,46 +289,31 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           questions={questions}
           topics={topics}
           filterTopicId={filterTopicId}
-          onFilterChange={setFilterTopicId}
+          filterDifficulty={filterDifficulty}
+          filterGrade={filterGrade}
+          searchText={searchInput}
+          page={questionPage}
+          limit={QUESTIONS_PAGE_LIMIT}
+          total={questionTotal}
+          totalPages={questionTotalPages}
+          loading={loadingQuestions}
+          onFilterTopicChange={(v) => { setFilterTopicId(v); setQuestionPage(1); }}
+          onFilterDifficultyChange={(v) => { setFilterDifficulty(v); setQuestionPage(1); }}
+          onFilterGradeChange={(v) => { setFilterGrade(v); setQuestionPage(1); }}
+          onSearchChange={(v) => { setSearchInput(v); setQuestionPage(1); }}
+          onPageChange={setQuestionPage}
           onEdit={(q) => { setEditQuestion(q); setShowQuestionModal(true); }}
           onDelete={deleteQuestion}
         />
       )}
 
       {tab === 'stats' && (
-        <QuizStatsView
-          events={events}
-          stats={stats}
-          statsEventId={statsEventId}
-          onSelectEvent={loadStats}
-        />
+        <QuizStatsView events={events} stats={stats} statsEventId={statsEventId} onSelectEvent={loadStats} />
       )}
 
-      {/* Modals */}
-      <QuizEventModal
-        isOpen={showEventModal}
-        event={editEvent}
-        onClose={() => setShowEventModal(false)}
-        onSave={saveEvent}
-        onChange={setEditEvent}
-      />
-
-      <QuizTopicModal
-        isOpen={showTopicModal}
-        topic={editTopic}
-        onClose={() => setShowTopicModal(false)}
-        onSave={saveTopic}
-        onChange={setEditTopic}
-      />
-
-      <QuizQuestionModal
-        isOpen={showQuestionModal}
-        question={editQuestion}
-        topics={topics}
-        onClose={() => setShowQuestionModal(false)}
-        onSave={saveQuestion}
-        onChange={setEditQuestion}
-      />
+      <QuizEventModal isOpen={showEventModal} event={editEvent} onClose={() => setShowEventModal(false)} onSave={saveEvent} onChange={setEditEvent} />
+      <QuizTopicModal isOpen={showTopicModal} topic={editTopic} onClose={() => setShowTopicModal(false)} onSave={saveTopic} onChange={setEditTopic} />
+      <QuizQuestionModal isOpen={showQuestionModal} question={editQuestion} topics={topics} onClose={() => setShowQuestionModal(false)} onSave={saveQuestion} onChange={setEditQuestion} />
     </div>
   );
 }
