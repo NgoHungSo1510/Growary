@@ -4,6 +4,7 @@ import {
     GachaRarity,
     GachaTierDecayCandidateDTO,
     GachaTierDecayRunResultDTO,
+    GachaTierKeyConfigDTO,
 } from '@shared';
 import { httpClient } from './client';
 
@@ -21,6 +22,7 @@ export interface GachaItemPayload {
     probability: number;
     tier: number;
     imageUrl?: string;
+    isTierKey?: boolean;
     isActive: boolean;
 }
 
@@ -50,7 +52,7 @@ export interface GachaSpecialItemOption {
 export const gachaAdminService = {
     /**
      * Fetches configured gacha wheel items, optionally filtered by tier.
-     * @param tier - Optional wheel tier (1..10)
+     * @param tier - Optional wheel tier (1..12)
      * @returns List of populated GachaItemDTO records
      */
     async getGachaItems(tier?: number): Promise<{ items: GachaItemDTO[] }> {
@@ -84,6 +86,23 @@ export const gachaAdminService = {
      */
     async deleteGachaItem(id: string): Promise<{ message: string }> {
         return httpClient.delete<{ message: string }>(`/admin/gacha/${id}`);
+    },
+
+    /**
+     * Fetches the Gacha tier-key unlock & hard-pity configuration.
+     * @returns Active GachaTierKeyConfigDTO wrapped in `{ config }`
+     */
+    async getTierKeyConfig(): Promise<{ config: GachaTierKeyConfigDTO }> {
+        return httpClient.get<{ config: GachaTierKeyConfigDTO }>('/admin/gacha/key-config');
+    },
+
+    /**
+     * Updates the Gacha tier-key unlock & hard-pity configuration.
+     * @param data - Updated tier-key rules for tiers 1..11 and maxTier
+     * @returns Persisted GachaTierKeyConfigDTO wrapped in `{ config }`
+     */
+    async updateTierKeyConfig(data: GachaTierKeyConfigDTO): Promise<{ config: GachaTierKeyConfigDTO }> {
+        return httpClient.put<{ config: GachaTierKeyConfigDTO }>('/admin/gacha/key-config', data);
     },
 
     /**

@@ -60,8 +60,8 @@ export function UserEditModal({ user, onClose, onSaved }: UserEditModalProps) {
                             <input type="number" value={form.gachaTickets ?? 0} onChange={(e) => setForm({ ...form, gachaTickets: Number(e.target.value) })} />
                         </div>
                         <div className="form-group">
-                            <label>🎡 Tầng Vòng Quay (1-10)</label>
-                            <input type="number" min={1} max={10} value={form.gachaTier ?? 1} onChange={(e) => setForm({ ...form, gachaTier: Math.min(10, Math.max(1, Number(e.target.value))) })} />
+                            <label>🎡 Tầng Vòng Quay (1-12)</label>
+                            <input type="number" min={1} max={12} value={form.gachaTier ?? 1} onChange={(e) => setForm({ ...form, gachaTier: Math.min(12, Math.max(1, Number(e.target.value))) })} />
                         </div>
                         <div className="form-group">
                             <label>📈 Cấp độ (Level)</label>

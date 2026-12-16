@@ -53,7 +53,8 @@ function resolveItemImage(item: GachaItem): string | undefined {
     return undefined;
 }
 
-export const ReelCard: React.FC<{ item: GachaItem }> = React.memo(({ item }) => {
+export const ReelCard: React.FC<{ item: GachaItem; isKeyLocked?: boolean }> = React.memo(
+    ({ item, isKeyLocked = false }) => {
     const rarity = (item.rarity as GachaItemRarity) || 'normal';
     const theme = RARITY_THEMES[rarity] || RARITY_THEMES.normal;
     const itemType = (item.type as string) || '';
@@ -118,8 +119,15 @@ export const ReelCard: React.FC<{ item: GachaItem }> = React.memo(({ item }) => 
     return (
         <View style={[styles.card, { borderColor: theme.border }]}>
             <LinearGradient colors={theme.bg} style={styles.cardGradient}>
-                <View style={[styles.rarityBadge, { backgroundColor: theme.border }]}>
-                    <Text style={styles.rarityText}>{theme.label}</Text>
+                <View style={styles.badgeRow}>
+                    <View style={[styles.rarityBadge, { backgroundColor: theme.border }]}>
+                        <Text style={styles.rarityText}>{theme.label}</Text>
+                    </View>
+                    {item.isTierKey && (
+                        <View style={[styles.keyTag, isKeyLocked ? styles.keyTagLocked : styles.keyTagOpen]}>
+                            <Text style={styles.keyTagText}>{isKeyLocked ? '🔒' : '🔑'}</Text>
+                        </View>
+                    )}
                 </View>
 
                 <View style={styles.iconContainer}>{renderIcon()}</View>
@@ -155,6 +163,27 @@ const styles = StyleSheet.create({
         paddingVertical: 2,
         borderRadius: 6,
         alignSelf: 'center',
+    },
+    badgeRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+    },
+    keyTag: {
+        paddingHorizontal: 4,
+        paddingVertical: 1,
+        borderRadius: 6,
+    },
+    keyTagOpen: {
+        backgroundColor: 'rgba(245, 158, 11, 0.35)',
+    },
+    keyTagLocked: {
+        backgroundColor: 'rgba(148, 163, 184, 0.25)',
+        opacity: 0.65,
+    },
+    keyTagText: {
+        fontSize: 9,
     },
     rarityText: {
         fontSize: 9,

@@ -3,13 +3,18 @@ import { GachaItemDTO, GachaRarity } from '@shared';
 import { gachaAdminService } from '../services/gachaAdminService';
 import { GachaItemFormModal } from '../components/gacha/GachaItemFormModal';
 import { GachaTierDecayModal } from '../components/gacha/GachaTierDecayModal';
+import { GachaKeyConfigModal } from '../components/gacha/GachaKeyConfigModal';
 import './GachaManagement.css';
+
+const TIER_OPTIONS = Array.from({ length: 12 }, (_, idx) => idx + 1);
 
 export default function GachaManagement() {
     const [items, setItems] = useState<GachaItemDTO[]>([]);
     const [loading, setLoading] = useState(true);
     const [showItemModal, setShowItemModal] = useState(false);
     const [showDecayModal, setShowDecayModal] = useState(false);
+    const [showKeyConfigModal, setShowKeyConfigModal] = useState(false);
+    const [tierFilter, setTierFilter] = useState<number | 'all'>('all');
     const [editingItem, setEditingItem] = useState<GachaItemDTO | null>(null);
 
     const fetchData = async () => {
@@ -88,11 +93,33 @@ export default function GachaManagement() {
         itemsByTier[item.tier].push(item);
     });
 
+    const visibleTierKeys = Object.keys(itemsByTier)
+        .filter((tierKey) => tierFilter === 'all' || Number(tierKey) === tierFilter)
+        .sort((a, b) => Number(a) - Number(b));
+
     return (
         <div className="gacha-management">
             <div className="gm-header">
                 <h2>Quản lý Vòng Quay (Gacha)</h2>
                 <div className="gm-header-actions">
+                    <select
+                        className="gm-tier-filter"
+                        aria-label="Lọc theo tầng"
+                        value={tierFilter}
+                        onChange={(e) =>
+                            setTierFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))
+                        }
+                    >
+                        <option value="all">Tất cả tầng (1–12)</option>
+                        {TIER_OPTIONS.map((t) => (
+                            <option key={t} value={t}>
+                                Tầng {t}
+                            </option>
+                        ))}
+                    </select>
+                    <button className="btn-secondary" onClick={() => setShowKeyConfigModal(true)}>
+                        🔑 Luật Chìa Khóa
+                    </button>
                     <button className="btn-secondary" onClick={() => setShowDecayModal(true)}>
                         ⚡ Kiểm tra hạ cấp tầng
                     </button>
@@ -102,9 +129,10 @@ export default function GachaManagement() {
                 </div>
             </div>
 
-            {Object.keys(itemsByTier)
-                .sort((a, b) => Number(a) - Number(b))
-                .map((tierKey) => {
+            {visibleTierKeys.length === 0 ? (
+                <div className="gm-decay-empty">Chưa có vật phẩm nào cho tầng đã chọn.</div>
+            ) : (
+                visibleTierKeys.map((tierKey) => {
                     const tierItems = itemsByTier[Number(tierKey)];
                     const totalProb = tierItems.reduce((sum, it) => sum + (it.isActive ? it.probability : 0), 0);
                     const isProbInvalid = Math.abs(totalProb - 100) > 0.01;
@@ -138,7 +166,14 @@ export default function GachaManagement() {
                                     {tierItems.map((item) => (
                                         <tr key={item._id} className={!item.isActive ? 'gm-inactive' : ''}>
                                             <td>{item.isActive ? '🟢' : '⚪'}</td>
-                                            <td>{item.name}</td>
+                                            <td>
+                                                {item.name}
+                                                {item.isTierKey && (
+                                                    <span className="gm-key-badge" title="Chìa Khóa lên tầng">
+                                                        🔑 Chìa
+                                                    </span>
+                                                )}
+                                            </td>
                                             <td>{item.type.toUpperCase()}</td>
                                             <td>
                                                 <span className="gm-source-tag">{formatSource(item)}</span>
@@ -160,7 +195,8 @@ export default function GachaManagement() {
                             </table>
                         </div>
                     );
-                })}
+                })
+            )}
 
             <GachaItemFormModal
                 visible={showItemModal}
@@ -177,6 +213,11 @@ export default function GachaManagement() {
             <GachaTierDecayModal
                 visible={showDecayModal}
                 onClose={() => setShowDecayModal(false)}
+            />
+
+            <GachaKeyConfigModal
+                visible={showKeyConfigModal}
+                onClose={() => setShowKeyConfigModal(false)}
             />
         </div>
     );

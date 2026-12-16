@@ -36,6 +36,7 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
     const [rarity, setRarity] = useState<GachaRarity>('normal');
     const [probability, setProbability] = useState(0);
     const [tier, setTier] = useState(1);
+    const [isTierKey, setIsTierKey] = useState(false);
     const [isActive, setIsActive] = useState(true);
     const [saving, setSaving] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
@@ -58,6 +59,7 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
         setRarity(editingItem?.rarity || 'normal');
         setProbability(editingItem?.probability ?? 0);
         setTier(editingItem?.tier ?? 1);
+        setIsTierKey(editingItem?.isTierKey ?? false);
         setIsActive(editingItem?.isActive ?? true);
     }, [visible, editingItem]);
 
@@ -86,6 +88,7 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
                 rarity,
                 probability: Number(probability),
                 tier: Number(tier),
+                isTierKey,
                 isActive,
                 quantity: Number(quantity) || 1,
                 ...(type === 'coins' || type === 'xp' || type === 'tickets' ? { value: Number(value) } : {}),
@@ -127,8 +130,8 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
                             </select>
                         </div>
                         <div className="gm-form-group">
-                            <label>Tầng (1 - 10)</label>
-                            <input type="number" min="1" max="10" required value={tier} onChange={(e) => setTier(Number(e.target.value))} />
+                            <label>Tầng (1 - 12)</label>
+                            <input type="number" min="1" max="12" required value={tier} onChange={(e) => setTier(Number(e.target.value))} />
                         </div>
                     </div>
                     {type === 'item' && (
@@ -209,6 +212,12 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
                     <div className="gm-form-group">
                         <label>Mô tả ngắn (tùy chọn)</label>
                         <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ghi chú hiển thị" />
+                    </div>
+                    <div className="gm-form-group checkbox-group">
+                        <label>
+                            <input type="checkbox" checked={isTierKey} onChange={(e) => setIsTierKey(e.target.checked)} />
+                            🔑 Đánh dấu là Chìa Khóa lên tầng (isTierKey)
+                        </label>
                     </div>
                     <div className="gm-form-group checkbox-group">
                         <label>

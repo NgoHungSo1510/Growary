@@ -20,6 +20,7 @@ import {
     GachaHistoryModal,
     WeeklyRewardsPreviewCard,
     GachaUserScoreCard,
+    GachaKeyProgressCard,
 } from '../components/gacha';
 import RewardCelebrationModal from '../components/RewardCelebrationModal';
 import ClayHeader from '../components/ClayHeader';
@@ -31,6 +32,7 @@ export default function GachaEventScreen({ navigation }: any) {
     const {
         items,
         currentTier,
+        keyProgress,
         weeklyEvent,
         leaderboard,
         loading,
@@ -260,12 +262,16 @@ export default function GachaEventScreen({ navigation }: any) {
                     )}
                 </View>
 
+                {/* Tier Key Unlock & Hard Pity Progress */}
+                <GachaKeyProgressCard keyProgress={keyProgress} />
+
                 {/* CS:GO Horizontal Reel */}
                 <GachaReel
                     items={items}
                     onSpinRequest={handleSpinRequest}
                     onSpinComplete={handleSpinComplete}
                     userTickets={userTickets}
+                    isKeyLocked={keyProgress ? keyProgress.isMaxTier || !keyProgress.isKeyUnlocked : false}
                 />
 
                 {/* Weekly Leaderboard & Hall of Fame */}

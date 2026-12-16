@@ -1,7 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { GachaItem, GachaWeeklyEvent, GachaLeaderboardResponse, InventoryItem } from '@shared';
+import {
+    GachaItem,
+    GachaKeyProgressDTO,
+    GachaWeeklyEvent,
+    GachaLeaderboardResponse,
+    InventoryItem,
+} from '@shared';
 import { getCachedSnapshot, setCachedSnapshot, SNAPSHOT_KEYS } from '../services/offlineSnapshotStore';
 import { enqueueOfflineAction } from '../services/offlineSyncService';
 import { applyOfflineCurrencyDelta } from '../services/offlineEconomyEngine';
@@ -21,13 +27,16 @@ export interface GachaSpinResult {
     wonItem: GachaItem;
     grantedItemDetails?: unknown;
     tierUpgraded?: boolean;
+    triggeredPity?: boolean;
     newGachaTier?: number;
     scoreGained?: number;
+    keyProgress?: GachaKeyProgressDTO;
     newStats?: {
         coins: number;
         xp: number;
         gachaTickets: number;
         gachaTier: number;
+        gachaSpinsInTier?: number;
     };
 }
 
@@ -86,6 +95,7 @@ export function useGacha() {
     const { user, refreshUser } = useAuth();
     const [items, setItems] = useState<GachaItem[]>([]);
     const [currentTier, setCurrentTier] = useState<number>(1);
+    const [keyProgress, setKeyProgress] = useState<GachaKeyProgressDTO | null>(null);
     const [weeklyEvent, setWeeklyEvent] = useState<GachaWeeklyEvent | null>(null);
     const [leaderboard, setLeaderboard] = useState<GachaLeaderboardResponse | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
@@ -113,8 +123,8 @@ export function useGacha() {
         };
     }, []);
 
-    const gachaStateRef = useRef({ items, currentTier, weeklyEvent, leaderboard });
-    gachaStateRef.current = { items, currentTier, weeklyEvent, leaderboard };
+    const gachaStateRef = useRef({ items, currentTier, keyProgress, weeklyEvent, leaderboard });
+    gachaStateRef.current = { items, currentTier, keyProgress, weeklyEvent, leaderboard };
 
     const fetchGachaData = useCallback(async (options?: { silent?: boolean }) => {
         try {
@@ -122,12 +132,14 @@ export function useGacha() {
                 const cached = await getCachedSnapshot<{
                     items: GachaItem[];
                     currentTier: number;
+                    keyProgress?: GachaKeyProgressDTO | null;
                     weeklyEvent: GachaWeeklyEvent | null;
                     leaderboard: GachaLeaderboardResponse | null;
                 }>(SNAPSHOT_KEYS.GACHA_DATA);
                 if (cached) {
                     if (cached.items) setItems(cached.items);
                     if (cached.currentTier) setCurrentTier(cached.currentTier);
+                    if (cached.keyProgress !== undefined) setKeyProgress(cached.keyProgress);
                     if (cached.weeklyEvent) setWeeklyEvent(cached.weeklyEvent);
                     if (cached.leaderboard) setLeaderboard(cached.leaderboard);
                     setLoading(false);
@@ -143,14 +155,17 @@ export function useGacha() {
 
             let nextItems = gachaStateRef.current.items;
             let nextTier = gachaStateRef.current.currentTier;
+            let nextKeyProgress = gachaStateRef.current.keyProgress;
             let nextEvent = gachaStateRef.current.weeklyEvent;
             let nextLeaderboard = gachaStateRef.current.leaderboard;
 
             if (itemsRes.status === 'fulfilled' && itemsRes.value) {
                 nextItems = itemsRes.value.items || [];
                 nextTier = itemsRes.value.currentTier || 1;
+                nextKeyProgress = itemsRes.value.keyProgress ?? null;
                 setItems(nextItems);
                 setCurrentTier(nextTier);
+                setKeyProgress(nextKeyProgress);
             }
 
             if (eventRes.status === 'fulfilled' && eventRes.value) {
@@ -166,6 +181,7 @@ export function useGacha() {
             await setCachedSnapshot(SNAPSHOT_KEYS.GACHA_DATA, {
                 items: nextItems,
                 currentTier: nextTier,
+                keyProgress: nextKeyProgress,
                 weeklyEvent: nextEvent,
                 leaderboard: nextLeaderboard,
             });
@@ -195,10 +211,16 @@ export function useGacha() {
                     if (items.length === 0) {
                         throw new Error('Chưa có danh sách vật phẩm gacha');
                     }
-                    const totalProb = items.reduce((acc, it) => acc + (it.probability || 1), 0);
+                    const nextSpin = (keyProgress?.spinsInTier ?? 0) + 1;
+                    const keyBlocked = keyProgress
+                        ? keyProgress.isMaxTier || nextSpin < keyProgress.minSpinsRequired
+                        : false;
+                    const eligible = keyBlocked ? items.filter((it) => !it.isTierKey) : items;
+                    const pool = eligible.length > 0 ? eligible : items;
+                    const totalProb = pool.reduce((acc, it) => acc + (it.probability || 1), 0);
                     let rand = Math.random() * totalProb;
-                    let selected = items[0];
-                    for (const it of items) {
+                    let selected = pool[0];
+                    for (const it of pool) {
                         rand -= it.probability || 1;
                         if (rand <= 0) {
                             selected = it;
@@ -228,6 +250,17 @@ export function useGacha() {
                         userId: user?._id,
                     });
 
+                    if (keyProgress && !keyProgress.isMaxTier) {
+                        const updatedSpins = keyProgress.spinsInTier + 1;
+                        const remaining = Math.max(0, keyProgress.minSpinsRequired - updatedSpins);
+                        setKeyProgress({
+                            ...keyProgress,
+                            spinsInTier: updatedSpins,
+                            spinsRemainingToUnlock: remaining,
+                            isKeyUnlocked: remaining === 0,
+                        });
+                    }
+
                     result = {
                         success: true,
                         wonItem: selected,
@@ -243,6 +276,10 @@ export function useGacha() {
                 } else {
                     throw err;
                 }
+            }
+
+            if (result?.keyProgress) {
+                setKeyProgress(result.keyProgress);
             }
 
             if (result && result.newStats) {
@@ -291,6 +328,7 @@ export function useGacha() {
     return {
         items,
         currentTier,
+        keyProgress,
         weeklyEvent,
         leaderboard,
         loading,
