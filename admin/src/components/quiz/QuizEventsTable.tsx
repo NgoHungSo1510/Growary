@@ -37,8 +37,8 @@ export const QuizEventsTable: React.FC<QuizEventsTableProps> = ({
                 {new Date(ev.endTime).toLocaleDateString('vi-VN')}
               </td>
               <td>
-                <span className={`badge badge--${ev.status === 'active' ? 'primary' : ev.status === 'completed' ? 'success' : 'info'}`}>
-                  {{ upcoming: 'Sắp tới', active: 'Đang mở', completed: 'Đã xong' }[ev.status]}
+                <span className={`badge badge--${ev.status === 'active' ? 'primary' : ev.status === 'completed' ? 'success' : ev.status === 'paused' ? 'warning' : 'info'}`}>
+                  {{ upcoming: 'Sắp tới', active: 'Đang mở', paused: 'Tạm dừng', completed: 'Đã xong' }[ev.status]}
                 </span>
               </td>
               <td>{ev.rewardPerCorrect} 🪙</td>
