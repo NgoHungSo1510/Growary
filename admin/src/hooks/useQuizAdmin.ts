@@ -10,16 +10,15 @@ import {
 } from '@shared';
 import { quizService, QuizEventStatsDTO } from '../services/quizService';
 import { gachaAdminService, GachaMysteryBoxOption } from '../services/gachaAdminService';
+import {
+  DEFAULT_WEEKLY_CONFIG,
+  getQuizErrorMsg,
+  getEventStatusActionMeta,
+  buildValidatedQuestionPayload,
+} from './quizAdminHelpers';
 
 export type QuizAdminTab = 'events' | 'topics' | 'questions' | 'stats';
 export const QUESTIONS_PAGE_LIMIT = 25;
-
-const DEFAULT_WEEKLY_CONFIG: QuizWeeklyAutoConfigDTO = {
-  autoRotateWeekly: false,
-  defaultAttemptsPerDay: 3,
-  defaultQuestionsPerAttempt: 5,
-  defaultRewardPerCorrect: 50,
-};
 
 export interface QuizConfirmState {
   title: string;
@@ -28,9 +27,6 @@ export interface QuizConfirmState {
   variant: 'primary' | 'danger';
   onConfirm: () => Promise<void>;
 }
-
-const getErrorMsg = (err: unknown, fallback: string): string =>
-  err instanceof Error ? err.message : fallback;
 
 /**
  * Custom hook encapsulating Quiz Management state, API calls, and confirmation workflows.
@@ -87,7 +83,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       setWeeklyConfig(cfgRes.config);
       setMysteryBoxes(boxRes.boxes);
     } catch (err: unknown) {
-      setNotice({ type: 'error', text: getErrorMsg(err, 'Lỗi tải dữ liệu') });
+      setNotice({ type: 'error', text: getQuizErrorMsg(err, 'Lỗi tải dữ liệu') });
     } finally {
       setLoadingMeta(false);
     }
@@ -108,7 +104,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       setQuestionTotal(res.total);
       setQuestionTotalPages(res.totalPages);
     } catch (err: unknown) {
-      setNotice({ type: 'error', text: getErrorMsg(err, 'Lỗi tải danh sách câu hỏi') });
+      setNotice({ type: 'error', text: getQuizErrorMsg(err, 'Lỗi tải danh sách câu hỏi') });
     } finally {
       setLoadingQuestions(false);
     }
@@ -119,7 +115,13 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
   }, [fetchMeta]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 300);
+    const trimmed = searchInput.trim();
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch((prev) => {
+        if (prev !== trimmed) setQuestionPage(1);
+        return trimmed;
+      });
+    }, 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
@@ -168,7 +170,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       setNotice({ type: 'success', text: 'Đã cập nhật cấu hình cuộc thi Quiz tuần.' });
       return true;
     } catch (err: unknown) {
-      setNotice({ type: 'error', text: getErrorMsg(err, 'Lỗi cập nhật cấu hình tuần') });
+      setNotice({ type: 'error', text: getQuizErrorMsg(err, 'Lỗi cập nhật cấu hình tuần') });
       return false;
     } finally {
       setSavingConfig(false);
@@ -182,7 +184,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       setNotice({ type: 'success', text: `Đã tạo cuộc thi tuần: "${res.event.title}"` });
       await fetchMeta();
     } catch (err: unknown) {
-      setNotice({ type: 'error', text: getErrorMsg(err, 'Không thể tạo cuộc thi tuần') });
+      setNotice({ type: 'error', text: getQuizErrorMsg(err, 'Không thể tạo cuộc thi tuần') });
     } finally {
       setCreatingWeekly(false);
     }
@@ -200,9 +202,15 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
     }
     try {
       if (eventData._id) {
-        await quizService.updateQuizEvent(eventData._id, eventData);
+        const updatePayload: Partial<QuizEventDTO> = {
+          ...eventData,
+          weeklyRewards: eventData.weeklyRewards === null ? null : eventData.weeklyRewards,
+        };
+        await quizService.updateQuizEvent(eventData._id, updatePayload);
       } else {
-        await quizService.createQuizEvent(eventData);
+        const { weeklyRewards, ...rest } = eventData;
+        const createPayload: Partial<QuizEventDTO> = weeklyRewards ? { ...rest, weeklyRewards } : rest;
+        await quizService.createQuizEvent(createPayload);
       }
       setModalError(null);
       setShowEventModal(false);
@@ -210,38 +218,12 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       setNotice({ type: 'success', text: 'Đã lưu sự kiện quiz.' });
       await fetchMeta();
     } catch (err: unknown) {
-      setModalError(getErrorMsg(err, 'Lỗi lưu sự kiện'));
+      setModalError(getQuizErrorMsg(err, 'Lỗi lưu sự kiện'));
     }
   };
 
   const requestStatusAction = (ev: QuizEventDTO, nextStatus: QuizEventStatus) => {
-    const labelMap: Record<QuizEventStatus, { title: string; msg: string; btn: string; variant: 'primary' | 'danger' }> = {
-      paused: {
-        title: 'Tạm dừng cuộc thi?',
-        msg: `Tạm dừng "${ev.title}"? Người chơi sẽ tạm thời không thể vào lượt mới cho đến khi tiếp tục.`,
-        btn: '⏸️ Tạm dừng',
-        variant: 'primary',
-      },
-      active: {
-        title: ev.status === 'paused' ? 'Tiếp tục cuộc thi?' : 'Mở cuộc thi ngay?',
-        msg: `Kích hoạt "${ev.title}" thành Đang diễn ra?`,
-        btn: '▶️ Kích hoạt',
-        variant: 'primary',
-      },
-      completed: {
-        title: 'Kết thúc cuộc thi?',
-        msg: `Đánh dấu "${ev.title}" là Đã kết thúc? Hành động này đóng cuộc thi ngay lập tức.`,
-        btn: '⏹️ Kết thúc',
-        variant: 'danger',
-      },
-      upcoming: {
-        title: 'Đưa về Sắp mở?',
-        msg: `Chuyển "${ev.title}" về trạng thái Sắp mở?`,
-        btn: 'Xác nhận',
-        variant: 'primary',
-      },
-    };
-    const meta = labelMap[nextStatus];
+    const meta = getEventStatusActionMeta(ev, nextStatus);
     setConfirmState({
       title: meta.title,
       message: meta.msg,
@@ -315,23 +297,18 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       setEditTopic(null);
       await fetchMeta();
     } catch (err: unknown) {
-      setModalError(getErrorMsg(err, 'Lỗi lưu chủ đề'));
+      setModalError(getQuizErrorMsg(err, 'Lỗi lưu chủ đề'));
     }
   };
 
   const saveQuestion = async (qData: Partial<QuizQuestionAdminDTO>) => {
     setModalError(null);
-    const validOptions =
-      Array.isArray(qData?.options) &&
-      qData.options.length === 4 &&
-      qData.options.every((opt) => opt.trim().length > 0);
-    if (!qData?.topic || !qData.question?.trim() || !validOptions || qData.correctIndex === undefined) {
-      setModalError('Nhập đủ chủ đề, câu hỏi, đúng 4 đáp án và đáp án đúng');
+    const { payload, error } = buildValidatedQuestionPayload(qData);
+    if (error || !payload) {
+      setModalError(error ?? 'Dữ liệu câu hỏi không hợp lệ');
       return;
     }
     try {
-      const topicId = typeof qData.topic === 'string' ? qData.topic : qData.topic._id;
-      const payload = { ...qData, topic: topicId };
       if (qData._id) await quizService.updateQuizQuestion(qData._id, payload);
       else await quizService.createQuizQuestion(payload);
       setModalError(null);
@@ -339,7 +316,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       setEditQuestion(null);
       await Promise.all([fetchMeta(), fetchQuestions()]);
     } catch (err: unknown) {
-      setModalError(getErrorMsg(err, 'Lỗi lưu câu hỏi'));
+      setModalError(getQuizErrorMsg(err, 'Lỗi lưu câu hỏi'));
     }
   };
 
@@ -363,7 +340,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       await confirmState.onConfirm();
       setConfirmState(null);
     } catch (err: unknown) {
-      setNotice({ type: 'error', text: getErrorMsg(err, 'Thao tác thất bại') });
+      setNotice({ type: 'error', text: getQuizErrorMsg(err, 'Thao tác thất bại') });
       setConfirmState(null);
     } finally {
       setConfirmLoading(false);
@@ -377,7 +354,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       setStats(res);
       setStatsEventId(eventId);
     } catch (err: unknown) {
-      setNotice({ type: 'error', text: getErrorMsg(err, 'Lỗi tải thống kê') });
+      setNotice({ type: 'error', text: getQuizErrorMsg(err, 'Lỗi tải thống kê') });
     }
   };
 

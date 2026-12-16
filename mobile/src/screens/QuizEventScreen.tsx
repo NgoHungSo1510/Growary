@@ -164,7 +164,7 @@ export default function QuizEventScreen() {
                             totalSeconds={session.questionTimeSec || 30}
                             selectedIndex={selectedIndex}
                             correctIndex={lastAnswer?.correctIndex ?? null}
-                            explanation={lastAnswer?.explanation ?? session.questions[currentIndex].explanation}
+                            explanation={lastAnswer?.explanation}
                             locked={phase === 'answer_reveal'}
                             onSelect={answer}
                         />

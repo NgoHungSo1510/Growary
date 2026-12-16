@@ -92,7 +92,7 @@ export const GachaKeyConfigModal: React.FC<GachaKeyConfigModalProps> = ({
     };
 
     return (
-        <div className="gm-modal-overlay" onClick={onClose}>
+        <div className="gm-modal-overlay" onClick={() => !saving && onClose()}>
             <div className="gm-modal gm-modal-wide" onClick={(e) => e.stopPropagation()}>
                 <h2>🔑 Luật Chìa Khóa Lên Tầng (Tối đa Tầng {maxTier})</h2>
                 <p className="gm-decay-rule">

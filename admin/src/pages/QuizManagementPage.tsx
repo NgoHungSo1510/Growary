@@ -158,7 +158,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           onFilterTopicChange={(v) => { quiz.setFilterTopicId(v); quiz.setQuestionPage(1); }}
           onFilterDifficultyChange={(v) => { quiz.setFilterDifficulty(v); quiz.setQuestionPage(1); }}
           onFilterGradeChange={(v) => { quiz.setFilterGrade(v); quiz.setQuestionPage(1); }}
-          onSearchChange={(v) => { quiz.setSearchInput(v); quiz.setQuestionPage(1); }}
+          onSearchChange={quiz.setSearchInput}
           onPageChange={quiz.setQuestionPage}
           onEdit={(q) => quiz.openQuestionModal(q)}
           onDelete={quiz.requestDeleteQuestion}

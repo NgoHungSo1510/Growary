@@ -43,7 +43,6 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
 }) => {
     const shakeAnim = useRef(new Animated.Value(0)).current;
     const isAnswered = locked && correctIndex !== null;
-    const explanationText = explanation ?? question.explanation;
 
     // Trigger haptic & shake animation on wrong answer
     useEffect(() => {
@@ -198,9 +197,9 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
             </View>
 
             {/* Answer Explanation (revealed only after submission) */}
-            {isAnswered && Boolean(explanationText) && (
+            {isAnswered && Boolean(explanation) && (
                 <View style={styles.explanationBox}>
-                    <Text style={styles.explanationText}>💡 {explanationText}</Text>
+                    <Text style={styles.explanationText}>💡 {explanation}</Text>
                 </View>
             )}
         </Animated.View>

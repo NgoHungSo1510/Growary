@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { QuizWeeklyRewardsDTO, QuizWeeklyRewardTierDTO } from '@shared';
 import { GachaMysteryBoxOption } from '../../services/gachaAdminService';
 
 interface QuizWeeklyRewardsFieldsProps {
-  weeklyRewards?: QuizWeeklyRewardsDTO;
+  weeklyRewards?: QuizWeeklyRewardsDTO | null;
   mysteryBoxes: GachaMysteryBoxOption[];
-  onChange: (next: QuizWeeklyRewardsDTO | undefined) => void;
+  onChange: (next: QuizWeeklyRewardsDTO | null) => void;
 }
 
 const RARITY_COLOR_MAP: Record<string, string> = {
@@ -46,6 +46,12 @@ function buildInitialRewards(mysteryBoxes: GachaMysteryBoxOption[]): QuizWeeklyR
   };
 }
 
+const clampRewardNum = (raw: string, max: number): number => {
+  const num = Number(raw.trim());
+  if (raw.trim() === '' || !Number.isFinite(num)) return 0;
+  return Math.min(max, Math.max(0, Math.round(num)));
+};
+
 /**
  * Editable Top 1-2-3 MysteryBox & currency rewards section for QuizEventModal.
  */
@@ -54,6 +60,12 @@ export const QuizWeeklyRewardsFields: React.FC<QuizWeeklyRewardsFieldsProps> = (
   mysteryBoxes,
   onChange,
 }) => {
+  const [rawDrafts, setRawDrafts] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!weeklyRewards) setRawDrafts({});
+  }, [weeklyRewards]);
+
   if (!weeklyRewards) {
     return (
       <div style={{ padding: 12, borderRadius: 8, border: '1px dashed var(--card-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -75,7 +87,7 @@ export const QuizWeeklyRewardsFields: React.FC<QuizWeeklyRewardsFieldsProps> = (
     <div style={{ padding: 12, borderRadius: 10, border: '1px solid var(--card-border)', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <strong style={{ fontSize: 13 }}>🏆 Phần thưởng Rương Top 1–2–3 Tuần</strong>
-        <button type="button" className="btn btn--secondary btn--sm" onClick={() => onChange(undefined)}>
+        <button type="button" className="btn btn--secondary btn--sm" onClick={() => onChange(null)}>
           Bỏ thưởng Top 3
         </button>
       </div>
@@ -102,45 +114,45 @@ export const QuizWeeklyRewardsFields: React.FC<QuizWeeklyRewardsFieldsProps> = (
                 if (!chosen) return;
                 updateTier(key, (prev) => ({
                   ...prev,
-                  box: {
-                    boxId: chosen._id,
-                    name: chosen.name,
-                    rarity: chosen.rarity,
-                    color: RARITY_COLOR_MAP[chosen.rarity] ?? '#94A3B8',
-                  },
+                  box: { boxId: chosen._id, name: chosen.name, rarity: chosen.rarity, color: RARITY_COLOR_MAP[chosen.rarity] ?? '#94A3B8' },
                 }));
               }}
               style={{ padding: '6px 10px', fontSize: 13 }}
             >
-              {!boxInList && (
-                <option value="">{tier.box.name} ({tier.box.rarity}) — mặc định</option>
-              )}
+              {!boxInList && <option value="">{tier.box.name} ({tier.box.rarity}) — mặc định</option>}
               {mysteryBoxes.map((b) => (
-                <option key={b._id} value={b._id}>
-                  {b.name} ({b.rarity}){b.isActive ? '' : ' [Ẩn]'}
-                </option>
+                <option key={b._id} value={b._id}>{b.name} ({b.rarity}){b.isActive ? '' : ' [Ẩn]'}</option>
               ))}
             </select>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-              {NUMERIC_FIELDS.map(({ field, label: fieldLabel, max }) => (
-                <label key={field} style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {fieldLabel}
-                  <input
-                    type="number"
-                    min={0}
-                    max={max}
-                    value={tier[field]}
-                    onChange={(e) =>
-                      updateTier(key, (p) => ({
-                        ...p,
-                        [field]: Math.min(max, Math.max(0, Math.round(Number(e.target.value) || 0))),
-                      }))
-                    }
-                    style={{ padding: '5px 8px', fontSize: 13 }}
-                  />
-                </label>
-              ))}
+              {NUMERIC_FIELDS.map(({ field, label: fieldLabel, max }) => {
+                const draftKey = `${key}.${field}`;
+                return (
+                  <label key={field} style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {fieldLabel}
+                    <input
+                      type="number"
+                      min={0}
+                      max={max}
+                      value={rawDrafts[draftKey] ?? String(tier[field])}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setRawDrafts((prev) => ({ ...prev, [draftKey]: raw }));
+                        updateTier(key, (p) => ({ ...p, [field]: clampRewardNum(raw, max) }));
+                      }}
+                      onBlur={() => {
+                        setRawDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next[draftKey];
+                          return next;
+                        });
+                      }}
+                      style={{ padding: '5px 8px', fontSize: 13 }}
+                    />
+                  </label>
+                );
+              })}
             </div>
           </div>
         );

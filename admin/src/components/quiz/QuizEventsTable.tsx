@@ -43,6 +43,7 @@ export const QuizEventsTable: React.FC<QuizEventsTableProps> = ({
         <tbody>
           {events.map((ev) => {
             const isBusy = busyEventId === ev._id;
+            const isExpired = new Date(ev.endTime).getTime() <= Date.now();
             const statusMeta = STATUS_BADGE[ev.status] ?? STATUS_BADGE.upcoming;
             const hasWeeklyRewards = Boolean(ev.isWeekly || ev.weeklyRewards);
 
@@ -92,7 +93,12 @@ export const QuizEventsTable: React.FC<QuizEventsTableProps> = ({
                     {(ev.status === 'paused' || ev.status === 'upcoming') && (
                       <button
                         className="btn btn--success btn--sm"
-                        disabled={isBusy}
+                        disabled={isBusy || isExpired}
+                        title={
+                          isExpired
+                            ? 'Cuộc thi đã quá hạn kết thúc. Hãy gia hạn thời gian kết thúc trước khi tiếp tục.'
+                            : undefined
+                        }
                         onClick={() => onStatusAction(ev, 'active')}
                       >
                         {ev.status === 'paused' ? '▶️ Tiếp tục' : '▶️ Mở ngay'}
