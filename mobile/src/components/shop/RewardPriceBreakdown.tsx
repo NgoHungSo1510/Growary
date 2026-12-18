@@ -7,7 +7,9 @@ import { CouponItem } from './CouponsSelectModal';
 export interface RewardPriceBreakdownProps {
     basePrice: number;
     effectivePrice: number;
+    priceAfterFlashSale?: number;
     flashSalePercent: number;
+    vipDiscountPercent?: number;
     shippingFee: number;
     totalRequiredCoins: number;
     useDiscountCoupon: CouponItem | null;
@@ -21,7 +23,9 @@ export interface RewardPriceBreakdownProps {
 export const RewardPriceBreakdown: React.FC<RewardPriceBreakdownProps> = React.memo(({
     basePrice,
     effectivePrice,
+    priceAfterFlashSale,
     flashSalePercent,
+    vipDiscountPercent = 0,
     shippingFee,
     totalRequiredCoins,
     useDiscountCoupon,
@@ -36,6 +40,9 @@ export const RewardPriceBreakdown: React.FC<RewardPriceBreakdownProps> = React.m
     const voucherSaving =
         Math.min(effectivePrice, appliedProductDiscount) +
         Math.min(shippingFee, appliedShippingDiscount);
+    const resolvedPriceAfterFlash = priceAfterFlashSale ?? (vipDiscountPercent > 0 ? basePrice : effectivePrice);
+    const flashSaving = flashSalePercent > 0 ? Math.max(0, basePrice - resolvedPriceAfterFlash) : 0;
+    const vipSaving = vipDiscountPercent > 0 ? Math.max(0, resolvedPriceAfterFlash - effectivePrice) : 0;
 
     return (
         <>
@@ -82,10 +89,17 @@ export const RewardPriceBreakdown: React.FC<RewardPriceBreakdownProps> = React.m
                     <Text style={styles.breakdownValue}>{basePrice} G</Text>
                 </View>
 
-                {flashSalePercent > 0 && effectivePrice < basePrice && (
+                {flashSalePercent > 0 && flashSaving > 0 && (
                     <View style={styles.breakdownRow}>
                         <Text style={styles.flashSaleLabel}>Flash Sale (-{flashSalePercent}%)</Text>
-                        <Text style={styles.flashSaleValue}>-{basePrice - effectivePrice} G</Text>
+                        <Text style={styles.flashSaleValue}>-{flashSaving} G</Text>
+                    </View>
+                )}
+
+                {vipDiscountPercent > 0 && vipSaving > 0 && (
+                    <View style={styles.breakdownRow}>
+                        <Text style={styles.vipDiscountLabel}>Ưu đãi VIP (-{vipDiscountPercent}%)</Text>
+                        <Text style={styles.vipDiscountValue}>-{vipSaving} G</Text>
                     </View>
                 )}
 
@@ -161,6 +175,8 @@ const styles = StyleSheet.create({
     breakdownValue: { fontSize: 13, fontWeight: 'bold', color: '#713F12' },
     flashSaleLabel: { fontSize: 13, color: '#DC2626', fontWeight: '600' },
     flashSaleValue: { fontSize: 13, fontWeight: 'bold', color: '#DC2626' },
+    vipDiscountLabel: { fontSize: 13, color: '#7C3AED', fontWeight: '600' },
+    vipDiscountValue: { fontSize: 13, fontWeight: 'bold', color: '#7C3AED' },
     voucherLabel: { fontSize: 13, color: '#16A34A' },
     voucherValue: { fontSize: 13, fontWeight: 'bold', color: '#16A34A' },
     breakdownDivider: {

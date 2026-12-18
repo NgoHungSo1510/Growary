@@ -13,6 +13,7 @@ export const SNAPSHOT_KEYS = {
     QUIZ_STATUS: '@growary:cached_quiz_status',
     QUIZ_OFFLINE_PACK: '@growary:cached_quiz_pack',
     GACHA_DATA: '@growary:cached_gacha_data',
+    NOTIFICATIONS: '@growary:cached_notifications',
 } as const;
 
 export type SnapshotKey = (typeof SNAPSHOT_KEYS)[keyof typeof SNAPSHOT_KEYS];
@@ -28,12 +29,63 @@ export interface GlobalSyncState {
 const memoryStore = new Map<string, unknown>();
 const listeners = new Set<(state: GlobalSyncState) => void>();
 
+let activeSyncUserId: string | null = null;
+const pendingCurrencyDeltas = new Map<string, { coins: number; xp: number; timestamp: number }>();
+
 let globalSyncState: GlobalSyncState = {
     isSyncing: false,
     isOffline: false,
     pendingCount: 0,
     serverWaking: false,
 };
+
+/**
+ * Thiết lập userId của tài khoản đang đăng nhập để đồng bộ đúng namespace hàng đợi Offline (RV-08).
+ * @param userId - ID tài khoản hiện tại hoặc null khi đăng xuất
+ */
+export function setActiveSyncUserId(userId: string | null): void {
+    activeSyncUserId = userId;
+}
+
+/**
+ * Lấy userId của tài khoản hiện tại đang hoạt động trên thiết bị.
+ * @returns userId hoặc null nếu chưa đăng nhập
+ */
+export function getActiveSyncUserId(): string | null {
+    return activeSyncUserId;
+}
+
+/**
+ * Ghi nhận khoản chênh lệch tiền tệ lạc quan theo idempotencyKey (RV-01).
+ */
+export function recordPendingDelta(idempotencyKey: string, delta: { coins: number; xp: number }): void {
+    pendingCurrencyDeltas.set(idempotencyKey, {
+        coins: delta.coins,
+        xp: delta.xp,
+        timestamp: Date.now(),
+    });
+}
+
+/**
+ * Xóa khoản chênh lệch tiền tệ tạm thời sau khi action đã được server đối soát xong (RV-01).
+ * @param idempotencyKey - Khóa định danh duy nhất của action trong hàng đợi
+ */
+export function clearPendingDelta(idempotencyKey: string): void {
+    pendingCurrencyDeltas.delete(idempotencyKey);
+}
+
+/**
+ * Trả về tổng chênh lệch Xu/XP đang chờ đồng bộ lên server (RV-01).
+ */
+export function getPendingDeltasSummary(): { coins: number; xp: number } {
+    let coins = 0;
+    let xp = 0;
+    for (const d of pendingCurrencyDeltas.values()) {
+        coins += d.coins;
+        xp += d.xp;
+    }
+    return { coins, xp };
+}
 
 /**
  * Returns current global synchronization state.
@@ -131,5 +183,21 @@ export async function removeCachedSnapshot(key: string): Promise<void> {
  */
 export function clearMemorySnapshotCache(): void {
     memoryStore.clear();
+}
+
+/**
+ * Clears all persisted offline snapshots (including `SNAPSHOT_KEYS.BOSS_COLLECTIONS`
+ * and `'@growary:widget_snapshot'`) from both L1 memory and L2 AsyncStorage
+ * (e.g. on logout, token invalidation, or account switch).
+ */
+export async function clearAllOfflineSnapshots(): Promise<void> {
+    clearMemorySnapshotCache();
+    pendingCurrencyDeltas.clear();
+    const keysToRemove = [...Object.values(SNAPSHOT_KEYS), '@growary:widget_snapshot'];
+    await Promise.all(
+        keysToRemove.map((key) =>
+            AsyncStorage.removeItem(key).catch(() => undefined)
+        )
+    );
 }
 

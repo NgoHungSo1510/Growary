@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect } from 'react';
 import {
     Modal,
     View,
@@ -10,12 +10,16 @@ import {
     SafeAreaView,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { QuizLeaderboardResponse, QuizLeaderboardEntry } from '@shared';
+import { QuizLeaderboardResponse, QuizLeaderboardEntry, QuizWeeklyRewardsDTO } from '@shared';
 import { COLORS, SHADOWS } from '../../theme';
+import { ensureAvatarFrameCatalog } from '../../utils/avatarFrameMeta';
+import { AvatarFrameRing } from '../common/AvatarFrameRing';
+import { QuizWeeklyRewardsBanner } from './QuizWeeklyRewardsBanner';
 
 export interface QuizLeaderboardModalProps {
     visible: boolean;
     data: QuizLeaderboardResponse | null;
+    weeklyRewards?: QuizWeeklyRewardsDTO | null;
     onClose: () => void;
 }
 
@@ -49,15 +53,17 @@ const LeaderboardRow: React.FC<RowProps> = memo(({ entry, isCurrentUser }) => {
             </View>
 
             <View style={styles.avatarContainer}>
-                {entry.avatarUrl ? (
-                    <Image source={{ uri: entry.avatarUrl }} style={styles.avatarImage} />
-                ) : (
-                    <View style={styles.avatarFallback}>
-                        <Text style={styles.avatarFallbackText}>
-                            {(entry.username || '?').charAt(0).toUpperCase()}
-                        </Text>
-                    </View>
-                )}
+                <AvatarFrameRing frameId={entry.avatarFrame} size={46} ringWidth={3.5} hideBadge>
+                    {entry.avatarUrl ? (
+                        <Image source={{ uri: entry.avatarUrl }} style={styles.avatarImage} />
+                    ) : (
+                        <View style={styles.avatarFallback}>
+                            <Text style={styles.avatarFallbackText}>
+                                {(entry.username || '?').charAt(0).toUpperCase()}
+                            </Text>
+                        </View>
+                    )}
+                </AvatarFrameRing>
             </View>
 
             <View style={styles.userCol}>
@@ -85,8 +91,15 @@ LeaderboardRow.displayName = 'LeaderboardRow';
 export const QuizLeaderboardModal: React.FC<QuizLeaderboardModalProps> = ({
     visible,
     data,
+    weeklyRewards,
     onClose,
 }) => {
+    useEffect(() => {
+        if (visible) {
+            void ensureAvatarFrameCatalog();
+        }
+    }, [visible]);
+
     const entries = data?.entries || [];
     const currentUser = data?.currentUser;
 
@@ -126,6 +139,11 @@ export const QuizLeaderboardModal: React.FC<QuizLeaderboardModalProps> = ({
                     keyExtractor={(item) => item.userId}
                     renderItem={renderItem}
                     contentContainerStyle={styles.listContent}
+                    ListHeaderComponent={
+                        weeklyRewards ? (
+                            <QuizWeeklyRewardsBanner weeklyRewards={weeklyRewards} compact />
+                        ) : null
+                    }
                     ListEmptyComponent={
                         <View style={styles.emptyView}>
                             <MaterialIcons name="leaderboard" size={56} color="#D1D5DB" />
@@ -211,13 +229,13 @@ const styles = StyleSheet.create({
         marginRight: 12,
     },
     avatarImage: {
-        width: 40,
-        height: 40,
+        width: '100%',
+        height: '100%',
         borderRadius: 20,
     },
     avatarFallback: {
-        width: 40,
-        height: 40,
+        width: '100%',
+        height: '100%',
         borderRadius: 20,
         backgroundColor: COLORS.quizPrimary,
         alignItems: 'center',

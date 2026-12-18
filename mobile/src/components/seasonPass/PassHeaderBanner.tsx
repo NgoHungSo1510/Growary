@@ -40,6 +40,8 @@ export const PassHeaderBanner = React.memo<Props>(({
     }, [countdown.isUrgent, pulseAnim]);
 
     const xpPct = Math.min(100, Math.round((progress.currentLevelXp / progress.xpForNextLevel) * 100));
+    const eliteCost = season.eliteUnlockCost ?? 1500;
+    const freeVipTier = season.eliteFreeVipTier ?? 4;
 
     return (
         <View style={styles.card}>
@@ -89,7 +91,9 @@ export const PassHeaderBanner = React.memo<Props>(({
                         activeOpacity={0.85}
                     >
                         <Text style={styles.btnPrimaryText}>
-                            {canUnlockEliteFreeByVip ? '👑 Mở Tinh Anh FREE (VIP)' : '👑 Mở Sổ Tinh Anh (1.500 Xu)'}
+                            {canUnlockEliteFreeByVip
+                                ? `👑 Mở Tinh Anh FREE (VIP ${freeVipTier}+)`
+                                : `👑 Mở Sổ Tinh Anh (${eliteCost.toLocaleString('vi-VN')} Xu)`}
                         </Text>
                     </TouchableOpacity>
                 ) : (

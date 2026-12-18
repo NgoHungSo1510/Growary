@@ -2,6 +2,7 @@ import {
     PassTrackType,
     PassReward,
     PassGrantedRewards,
+    SeasonPassActionResponse,
     SeasonPassMyProgressResponse,
     SeasonPassTier,
 } from '../../../shared/types/seasonPass';
@@ -13,7 +14,8 @@ import {
 } from '../services/offlineSnapshotStore';
 import { enqueueOfflineAction } from '../services/offlineSyncService';
 import { applyOfflineCurrencyDelta } from '../services/offlineEconomyEngine';
-import { buildEventCacheKey, setEventCache } from './eventCache';
+import { buildEventCacheKey, getEventCache, setEventCache } from './eventCache';
+import { evaluateVaultUnlock, recalculatePassMetrics } from './seasonPassHelpers';
 
 export interface ExecuteOfflinePassClaimParams {
     progressResponse: SeasonPassMyProgressResponse;
@@ -41,6 +43,8 @@ export async function executeOfflinePassClaim(
     const progress = JSON.parse(JSON.stringify(progressResponse)) as SeasonPassMyProgressResponse;
     const grantedRewards: PassReward[] = [];
     let message = 'Nhận phần thưởng thành công!';
+    let passXpAdded = 0;
+    let vaultCoinsAdded = 0;
 
     if (claimKind === 'tier') {
         if (!level || !track) throw new Error('Thiếu cấp độ hoặc loại vé');
@@ -92,15 +96,28 @@ export async function executeOfflinePassClaim(
         if (quest.isClaimed) throw new Error('Nhiệm vụ này đã nhận thưởng');
         quest.isClaimed = true;
         if (quest.rewardVaultCoins > 0) {
-            grantedRewards.push({
-                type: 'coins',
-                amount: quest.rewardVaultCoins,
-                label: `${quest.rewardVaultCoins} Xu Hũ`,
-            });
+            const maxVault = progress.season.vaultMaxDeposit ?? 2000;
+            const curDeposited = progress.progress.vaultDepositedTotal ?? 0;
+            const curVault = progress.progress.vaultCoins ?? 0;
+            vaultCoinsAdded = Math.min(quest.rewardVaultCoins, Math.max(0, maxVault - curDeposited));
+            progress.progress.vaultCoins = curVault + vaultCoinsAdded;
+            progress.progress.vaultDepositedTotal = curDeposited + vaultCoinsAdded;
         }
         if (quest.rewardPassXp > 0) {
-            progress.progress.totalPassXp += quest.rewardPassXp;
-            progress.progress.currentLevelXp += quest.rewardPassXp;
+            passXpAdded = quest.rewardPassXp;
+            progress.progress.totalPassXp = (progress.progress.totalPassXp || 0) + passXpAdded;
+            const metrics = recalculatePassMetrics(progress.progress.totalPassXp, progress.season.tiers);
+            progress.progress = {
+                ...progress.progress,
+                ...metrics,
+                highestLevelReached: Math.max(progress.progress.highestLevelReached ?? 1, metrics.currentLevel),
+            };
+            const vaultCheck = evaluateVaultUnlock(metrics.currentLevel, progress.season.endDate, {
+                withdrawLevel: progress.season.vaultWithdrawLevel,
+                lastDays: progress.season.vaultLastDays,
+            });
+            progress.canWithdrawVault = vaultCheck.allowed;
+            progress.vaultUnlockReason = vaultCheck.reason;
         }
         message = `Đã nhận thưởng nhiệm vụ ${quest.title}!`;
     } else if (claimKind === 'overcap') {
@@ -190,14 +207,76 @@ export async function executeOfflinePassClaim(
         gachaTickets: ticketsDelta,
         mysteryBoxes: mysteryBoxesCount,
         avatarFrameIds,
-        passXpAdded: claimKind === 'quest' ? (grantedRewards.find((r) => r.type === 'coins')?.amount ? 0 : 0) : 0,
-        vaultCoinsAdded: claimKind === 'quest' ? coinsDelta : 0,
-        claimedCount: grantedRewards.length,
+        passXpAdded,
+        vaultCoinsAdded,
+        claimedCount: claimKind === 'quest' ? 1 : grantedRewards.length,
     };
 
     return {
         updatedProgress: progress,
         grantedRewards: summaryRewards,
         message,
+    };
+}
+
+/**
+ * Optimistically withdraws Seasonal Vault coins offline and queues `WITHDRAW_VAULT` for sync.
+ * @param userId - Authenticated user ID used for event cache key & offline queue namespace
+ * @returns Standardized Season Pass action response with updated progress and wallet balance
+ */
+export async function executeOfflinePassVaultWithdraw(
+    userId?: string
+): Promise<SeasonPassActionResponse> {
+    const cacheKey = buildEventCacheKey('season_pass_progress', userId);
+    const snapshot =
+        (await getCachedSnapshot<SeasonPassMyProgressResponse>(SNAPSHOT_KEYS.SEASON_PASS)) ||
+        (await getEventCache<SeasonPassMyProgressResponse>(cacheKey))?.data;
+    if (!snapshot) {
+        throw new Error('Không có dữ liệu Két Sắt offline');
+    }
+
+    const progress = JSON.parse(JSON.stringify(snapshot)) as SeasonPassMyProgressResponse;
+    const vaultCheck = evaluateVaultUnlock(progress.progress.currentLevel, progress.season.endDate, {
+        withdrawLevel: progress.season.vaultWithdrawLevel,
+        lastDays: progress.season.vaultLastDays,
+    });
+    if (!vaultCheck.allowed) {
+        throw new Error(vaultCheck.reason);
+    }
+
+    const withdrawn = progress.progress.vaultCoins ?? 0;
+    if (withdrawn <= 0) {
+        throw new Error('Két Sắt hiện đang trống, hãy làm thêm nhiệm vụ để tích Xu');
+    }
+
+    progress.progress.vaultCoins = 0;
+    progress.progress.vaultWithdrawnTotal = (progress.progress.vaultWithdrawnTotal ?? 0) + withdrawn;
+    progress.canWithdrawVault = vaultCheck.allowed;
+    progress.vaultUnlockReason = vaultCheck.reason;
+
+    const updatedUser = await applyOfflineCurrencyDelta({ coinsDelta: withdrawn });
+    await setCachedSnapshot(SNAPSHOT_KEYS.SEASON_PASS, progress);
+    await setEventCache(cacheKey, progress);
+    await enqueueOfflineAction({
+        type: 'WITHDRAW_VAULT',
+        payload: {},
+        userId,
+    });
+
+    return {
+        message: `Đã rút ${withdrawn} Xu từ Két Sắt về ví!`,
+        progress: progress.progress,
+        rankInfo: progress.rankInfo,
+        grantedRewards: {
+            coins: withdrawn,
+            xp: 0,
+            gachaTickets: 0,
+            mysteryBoxes: 0,
+            avatarFrameIds: [],
+            passXpAdded: 0,
+            vaultCoinsAdded: 0,
+            claimedCount: 1,
+        },
+        ...(typeof updatedUser?.coins === 'number' ? { remainingCoins: updatedUser.coins } : {}),
     };
 }

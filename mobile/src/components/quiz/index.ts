@@ -4,3 +4,4 @@ export * from './QuizQuestionCard';
 export * from './QuizLobbyView';
 export * from './QuizResultView';
 export * from './QuizLeaderboardModal';
+export * from './QuizWeeklyRewardsBanner';

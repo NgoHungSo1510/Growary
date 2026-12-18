@@ -16,7 +16,7 @@ import { COLORS } from '../../theme';
 import { getRewardVisual } from './RewardCard';
 import { CouponItem } from './CouponsSelectModal';
 import { RewardPriceBreakdown } from './RewardPriceBreakdown';
-import { getEffectiveRewardPrice, isRewardInFlashSale } from '../../utils/shopPricing';
+import { getRewardPriceBreakdown } from '../../utils/shopPricing';
 
 interface RewardDetailModalProps {
     visible: boolean;
@@ -39,6 +39,7 @@ interface RewardDetailModalProps {
 export const RewardDetailModal: React.FC<RewardDetailModalProps> = ({
     visible,
     reward,
+    vipStatus,
     shopEvent = null,
     userCoins,
     modalScale,
@@ -56,9 +57,15 @@ export const RewardDetailModal: React.FC<RewardDetailModalProps> = ({
 
     const { icon, color } = getRewardVisual(reward.title);
     const shippingFee = reward.shippingFee ?? 15000;
-    const inFlashSale = isRewardInFlashSale(reward._id, shopEvent);
-    const flashSalePercent = inFlashSale && shopEvent ? shopEvent.discountPercent : 0;
-    const discountedPriceBase = getEffectiveRewardPrice(reward.pointCost, reward._id, shopEvent);
+    const vipDiscountPercent = vipStatus?.currentTier?.discountPercent ?? 0;
+    const pricing = getRewardPriceBreakdown(
+        reward.pointCost,
+        reward._id,
+        shopEvent,
+        vipDiscountPercent
+    );
+    const flashSalePercent = pricing.flashDiscountPercent;
+    const discountedPriceBase = pricing.finalPrice;
 
     const appliedProductDiscount = useDiscountCoupon ? useDiscountCoupon.discount : 0;
     const appliedShippingDiscount = useFreeshipCoupon ? useFreeshipCoupon.discount : 0;
@@ -97,7 +104,9 @@ export const RewardDetailModal: React.FC<RewardDetailModalProps> = ({
                         <RewardPriceBreakdown
                             basePrice={reward.pointCost}
                             effectivePrice={discountedPriceBase}
+                            priceAfterFlashSale={pricing.priceAfterFlashSale}
                             flashSalePercent={flashSalePercent}
+                            vipDiscountPercent={pricing.vipDiscountPercent}
                             shippingFee={shippingFee}
                             totalRequiredCoins={totalRequiredCoins}
                             useDiscountCoupon={useDiscountCoupon}

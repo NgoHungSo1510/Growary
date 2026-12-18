@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import {
     getOfflineQueue,
@@ -25,6 +25,8 @@ export function useOfflineSync(
 ): UseOfflineSyncReturn {
     const [pendingCount, setPendingCount] = useState(0);
     const [isSyncing, setIsSyncing] = useState(false);
+    const onPlanSyncedRef = useRef(onPlanSynced);
+    onPlanSyncedRef.current = onPlanSynced;
 
     const refreshQueueCount = useCallback(async (): Promise<number> => {
         const queue = await getOfflineQueue();
@@ -40,14 +42,14 @@ export function useOfflineSync(
         try {
             const res = await flushOfflineQueue();
             setPendingCount(res.remainingCount);
-            if (res.latestPlan && onPlanSynced) {
-                onPlanSynced(res.latestPlan);
+            if (res.latestPlan && onPlanSyncedRef.current) {
+                onPlanSyncedRef.current(res.latestPlan);
             }
             return res.latestPlan;
         } finally {
             setIsSyncing(false);
         }
-    }, [refreshQueueCount, onPlanSynced]);
+    }, [refreshQueueCount]);
 
     const queueAction = useCallback(
         async (type: OfflineActionType, payload: Record<string, unknown>): Promise<void> => {

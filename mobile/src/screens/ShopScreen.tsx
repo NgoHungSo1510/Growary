@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
     View,
     Text,
@@ -7,12 +7,13 @@ import {
     RefreshControl,
     Animated,
     Alert,
+    TouchableOpacity,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { apiService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { Reward, Voucher, VipStatus, InventoryItem } from '../types';
+import { Reward, Voucher, GrantedRewards } from '../types';
 import ClayHeader from '../components/ClayHeader';
 import RewardCelebrationModal from '../components/RewardCelebrationModal';
 import { VipMiniCard } from '../components/VipMiniCard';
@@ -24,17 +25,12 @@ import {
     CouponItem,
     VoucherRedeemModal,
     ProcessingModal,
-    FEATURED_CARD_W,
     FlashSaleBanner,
     SaleEventModal,
     FeaturedCarousel,
 } from '../components/shop';
 import { useShopEvent } from '../hooks/useShopEvent';
-import {
-    getCachedSnapshot,
-    setCachedSnapshot,
-    SNAPSHOT_KEYS,
-} from '../services/offlineSnapshotStore';
+import { useShopData } from '../hooks/useShopData';
 import { isServerReachable, isNetworkOrServerSleepError } from '../services/serverReachability';
 import {
     executeOfflineShopPurchase,
@@ -45,15 +41,24 @@ export default function ShopScreen() {
     const { user, refreshUser } = useAuth();
     const navigation = useNavigation();
 
-    const [rewards, setRewards] = useState<Reward[]>([]);
-    const [vouchers, setVouchers] = useState<Voucher[]>([]);
-    const [inventory, setInventory] = useState<InventoryItem[]>([]);
-    const [vipStatus, setVipStatus] = useState<VipStatus | null>(null);
+    const {
+        rewards,
+        vouchers,
+        inventory,
+        vipStatus,
+        isLoading,
+        isRefreshing,
+        fetchError,
+        setVouchers,
+        setInventory,
+        setVipStatus,
+        setIsRefreshing,
+        fetchRewards,
+        fetchVouchers,
+        fetchInventory,
+        refreshAll,
+    } = useShopData();
 
-    const [isLoading, setIsLoading] = useState(true);
-    const [isRefreshing, setIsRefreshing] = useState(false);
-
-    // Active Shop Event
     const {
         event: shopEvent,
         countdown: shopEventCountdown,
@@ -64,7 +69,7 @@ export default function ShopScreen() {
     // Modal states
     const [selectedReward, setSelectedReward] = useState<Reward | null>(null);
     const [purchasedTitle, setPurchasedTitle] = useState('');
-    const [grantedRewards, setGrantedRewards] = useState<any | null>(null);
+    const [grantedRewards, setGrantedRewards] = useState<GrantedRewards | null>(null);
     const [redeemVoucher, setRedeemVoucher] = useState<Voucher | null>(null);
     const [showProcessingModal, setShowProcessingModal] = useState(false);
     const [isPurchasing, setIsPurchasing] = useState(false);
@@ -80,76 +85,11 @@ export default function ShopScreen() {
 
     const modalScale = useRef(new Animated.Value(0)).current;
 
-    // Instant Cache-First Load (<50ms)
-    useEffect(() => {
-        let isMounted = true;
-        const loadCache = async () => {
-            const cachedShop = await getCachedSnapshot<{ rewards: Reward[]; vipStatus: VipStatus | null }>(
-                SNAPSHOT_KEYS.SHOP_DATA
-            );
-            if (cachedShop && isMounted) {
-                if (cachedShop.rewards) setRewards(cachedShop.rewards);
-                if (cachedShop.vipStatus) setVipStatus(cachedShop.vipStatus);
-                setIsLoading(false);
-            }
-            const cachedInv = await getCachedSnapshot<{ inventory: InventoryItem[]; vouchers: Voucher[] }>(
-                SNAPSHOT_KEYS.INVENTORY
-            );
-            if (cachedInv && isMounted) {
-                if (cachedInv.inventory) setInventory(cachedInv.inventory);
-                if (cachedInv.vouchers) setVouchers(cachedInv.vouchers);
-            }
-        };
-        void loadCache();
-        return () => {
-            isMounted = false;
-        };
-    }, []);
-
-    const fetchRewards = async () => {
-        try {
-            const [res, vipRes] = await Promise.all([
-                apiService.getRewards(),
-                apiService.getVipStatus().catch(() => null),
-            ]);
-            const rList = res.rewards || [];
-            const vStatus = vipRes?.status || null;
-            setRewards(rList);
-            if (vStatus) setVipStatus(vStatus);
-            await setCachedSnapshot(SNAPSHOT_KEYS.SHOP_DATA, { rewards: rList, vipStatus: vStatus });
-        } catch (error) {
-            console.error('Failed to fetch rewards:', error);
-        } finally {
-            setIsLoading(false);
-            setIsRefreshing(false);
-        }
-    };
-
-    const fetchVouchers = async () => {
-        try {
-            const res = await apiService.getMyVouchers();
-            setVouchers(res.vouchers || []);
-        } catch {
-            // Silently fail
-        }
-    };
-
-    const fetchInventory = async () => {
-        try {
-            const res = await apiService.getInventory();
-            const inv = res.inventory || [];
-            setInventory(inv);
-            await setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, { inventory: inv, vouchers });
-        } catch { }
-    };
-
     useFocusEffect(
         useCallback(() => {
-            fetchRewards();
-            fetchVouchers();
-            fetchInventory();
-            refreshUser();
-        }, [])
+            void refreshAll();
+            void refreshUser();
+        }, [refreshAll])
     );
 
     const openRewardModal = (reward: Reward) => {
@@ -198,6 +138,7 @@ export default function ShopScreen() {
                 reward,
                 selectedCoupons: selectedCouponsList,
                 activeEventDiscountPct: shopEvent?.discountPercent,
+                shopEvent,
                 currentUser: user,
                 currentInventory: inventory,
                 currentVouchers: vouchers,
@@ -231,11 +172,11 @@ export default function ShopScreen() {
             setSelectedReward(null);
             setRedeemVoucher(data.voucher);
             if (data.grantedRewards) setGrantedRewards(data.grantedRewards);
-            refreshUser();
-            fetchRewards();
-            fetchVouchers();
-            fetchInventory();
-        } catch (error: any) {
+            void refreshUser();
+            void fetchRewards();
+            void fetchVouchers();
+            void fetchInventory();
+        } catch (error: unknown) {
             if (isNetworkOrServerSleepError(error)) {
                 try {
                     await executeOffline();
@@ -247,12 +188,13 @@ export default function ShopScreen() {
                 }
             }
             closeRewardModal();
-            const msg = error.response?.data?.error || 'Không thể đổi';
+            const errObj = error as { response?: { data?: { error?: string } } };
+            const msg = errObj?.response?.data?.error || 'Không thể đổi';
             setTimeout(() => Alert.alert('Lỗi', msg), 200);
 
             setUseDiscountCoupon(null);
             setUseFreeshipCoupon(null);
-            fetchInventory();
+            void fetchInventory();
         } finally {
             setIsPurchasing(false);
         }
@@ -265,9 +207,10 @@ export default function ShopScreen() {
             await apiService.useVoucher(redeemVoucher.code);
             setRedeemVoucher(null);
             setShowProcessingModal(true);
-            fetchVouchers();
-        } catch (error: any) {
-            Alert.alert('Lỗi', error.message || 'Không thể sử dụng voucher lúc này.');
+            void fetchVouchers();
+        } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : 'Không thể sử dụng voucher lúc này.';
+            Alert.alert('Lỗi', msg);
         } finally {
             setIsRedeeming(false);
         }
@@ -298,17 +241,12 @@ export default function ShopScreen() {
                         refreshing={isRefreshing}
                         onRefresh={() => {
                             setIsRefreshing(true);
-                            fetchRewards();
-                            fetchVouchers();
+                            void refreshAll();
                         }}
                     />
                 }
             >
-                {/* FLASH SALE BANNER */}
-                <FlashSaleBanner
-                    event={shopEvent}
-                    countdown={shopEventCountdown}
-                />
+                <FlashSaleBanner event={shopEvent} countdown={shopEventCountdown} />
 
                 {vipStatus && (
                     <View style={{ paddingHorizontal: 24, marginBottom: 16 }}>
@@ -319,7 +257,6 @@ export default function ShopScreen() {
                     </View>
                 )}
 
-                {/* FEATURED CAROUSEL */}
                 {featuredRewards.length > 0 && (
                     <FeaturedCarousel
                         rewards={featuredRewards}
@@ -330,7 +267,6 @@ export default function ShopScreen() {
                     />
                 )}
 
-                {/* REGULAR GRID */}
                 <View style={styles.sectionHeader}>
                     <Text style={styles.sectionTitle}>🛒 Cửa hàng</Text>
                     <View style={styles.refreshBadge}>
@@ -355,14 +291,29 @@ export default function ShopScreen() {
                 {rewards.length === 0 && (
                     <View style={styles.emptyState}>
                         <MaterialIcons name="store" size={48} color="rgba(93,64,55,0.2)" />
-                        <Text style={styles.emptyText}>Shop đang cập nhật — quay lại sau nhé!</Text>
+                        <Text style={styles.emptyText}>
+                            {fetchError
+                                ? 'Không tải được cửa hàng (server đang khởi động hoặc mất mạng)'
+                                : 'Shop đang cập nhật — quay lại sau nhé!'}
+                        </Text>
+                        {fetchError && (
+                            <TouchableOpacity
+                                style={styles.retryBtn}
+                                activeOpacity={0.8}
+                                onPress={() => {
+                                    setIsRefreshing(true);
+                                    void refreshAll();
+                                }}
+                            >
+                                <Text style={styles.retryBtnText}>🔄 Thử tải lại</Text>
+                            </TouchableOpacity>
+                        )}
                     </View>
                 )}
 
                 <View style={{ height: 100 }} />
             </ScrollView>
 
-            {/* Modals */}
             <RewardDetailModal
                 visible={!!selectedReward}
                 reward={selectedReward}
@@ -424,7 +375,6 @@ export default function ShopScreen() {
                 onClose={() => setGrantedRewards(null)}
             />
 
-            {/* Sale Event Announcement Modal */}
             <SaleEventModal
                 visible={showSalePopup}
                 event={shopEvent}
@@ -476,5 +426,19 @@ const styles = StyleSheet.create({
         fontSize: 14,
         color: 'rgba(93,64,55,0.5)',
         marginTop: 12,
+        textAlign: 'center',
+        paddingHorizontal: 24,
+    },
+    retryBtn: {
+        marginTop: 14,
+        backgroundColor: COLORS.clayAccent2,
+        paddingHorizontal: 18,
+        paddingVertical: 10,
+        borderRadius: 12,
+    },
+    retryBtnText: {
+        color: '#FFF',
+        fontSize: 13,
+        fontWeight: 'bold',
     },
 });

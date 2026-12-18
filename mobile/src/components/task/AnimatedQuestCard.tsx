@@ -74,21 +74,24 @@ export const AnimatedQuestCard: React.FC<AnimatedQuestCardProps> = React.memo(
             if (!Number.isNaN(h) && !Number.isNaN(m)) {
                 const scheduledDate = new Date(currentTime);
                 scheduledDate.setHours(h, m, 0, 0);
-                const duration = task.durationMinutes && task.durationMinutes > 0 ? task.durationMinutes : 15;
-                scheduledDate.setMinutes(scheduledDate.getMinutes() + duration);
+                if (task.durationMinutes && task.durationMinutes > 0) {
+                    scheduledDate.setMinutes(scheduledDate.getMinutes() + task.durationMinutes);
+                }
 
                 const diffMinutes = Math.floor((currentTime.getTime() - scheduledDate.getTime()) / 60000);
                 if (diffMinutes >= 15 && penaltyConfig.lateThresholds?.length) {
-                    let highest = 0;
+                    let applicable: { thresholdMinutes: number; deductionPercentage: number } | null = null;
                     for (const t of penaltyConfig.lateThresholds) {
-                        if (diffMinutes >= t.thresholdMinutes && t.deductionPercentage > highest) {
-                            highest = t.deductionPercentage;
+                        if (diffMinutes >= t.thresholdMinutes) {
+                            if (!applicable || t.thresholdMinutes > applicable.thresholdMinutes) {
+                                applicable = t;
+                            }
                         }
                     }
-                    if (highest > 0) {
-                        latePercentage = highest;
-                        displayCoin = Math.max(1, Math.floor((task.coinReward ?? 5) * (1 - latePercentage / 100)));
-                        displayXp = Math.max(1, Math.floor(task.pointsReward * (1 - latePercentage / 100)));
+                    if (applicable && applicable.deductionPercentage > 0) {
+                        latePercentage = applicable.deductionPercentage;
+                        displayCoin = Math.max(0, Math.floor((task.coinReward ?? 5) * (1 - latePercentage / 100)));
+                        displayXp = Math.max(0, Math.floor(task.pointsReward * (1 - latePercentage / 100)));
                     }
                 }
             }
@@ -104,21 +107,19 @@ export const AnimatedQuestCard: React.FC<AnimatedQuestCardProps> = React.memo(
                         <View style={{ flex: 1 }}>
                             <Text style={styles.cardTitle}>{task.title}</Text>
                             <Text style={styles.cardSubtitle}>
-                                {task.scheduledTime ? `🕐 ${task.scheduledTime}` : (task.category || 'Quest')}
+                                {task.scheduledTime ? `🕐 ${task.scheduledTime}` : task.category || 'Quest'}
                             </Text>
                         </View>
                     </View>
 
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View style={styles.rewardRow}>
                         <View style={styles.rewardBadge}>
                             {latePercentage > 0 ? (
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                <View style={styles.inlineRow}>
                                     <Text style={[styles.rewardText, styles.strikethrough]}>
                                         {task.coinReward ?? 5} G
                                     </Text>
-                                    <Text style={[styles.rewardText, { color: '#B45309' }]}>
-                                        +{displayCoin} G
-                                    </Text>
+                                    <Text style={[styles.rewardText, { color: '#B45309' }]}>+{displayCoin} G</Text>
                                 </View>
                             ) : (
                                 <Text style={styles.rewardText}>+{displayCoin} G</Text>
@@ -139,16 +140,23 @@ export const AnimatedQuestCard: React.FC<AnimatedQuestCardProps> = React.memo(
                     </View>
                 )}
 
+                {task.penaltyStatus && task.penaltyStatus !== 'none' && (
+                    <View style={[styles.pendingBanner, styles.penaltyBanner]}>
+                        <MaterialIcons name="warning" size={14} color="#EF4444" />
+                        <Text style={[styles.pendingText, { color: '#EF4444' }]}>
+                            {task.penaltyStatus === 'late' ? 'Nộp trễ hạn' : 'Đã bỏ lỡ'} (-{task.penaltyAmount || 0} 🪙)
+                        </Text>
+                    </View>
+                )}
+
                 <View style={styles.cardFooter}>
                     <View style={styles.xpBadge}>
                         {latePercentage > 0 ? (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                            <View style={styles.inlineRow}>
                                 <Text style={[styles.xpBadgeText, styles.strikethrough]}>
                                     ⚡ {task.pointsReward} XP
                                 </Text>
-                                <Text style={[styles.xpBadgeText, { color: '#B45309' }]}>
-                                    ⚡ {displayXp} XP
-                                </Text>
+                                <Text style={[styles.xpBadgeText, { color: '#B45309' }]}>⚡ {displayXp} XP</Text>
                             </View>
                         ) : (
                             <Text style={styles.xpBadgeText}>⚡ {displayXp} XP</Text>
@@ -162,7 +170,7 @@ export const AnimatedQuestCard: React.FC<AnimatedQuestCardProps> = React.memo(
                             disabled={isGlobalLoading}
                             activeOpacity={0.7}
                         >
-                            <Text style={styles.actionBtnText}>Hoàn thành</Text>
+                            <Text style={styles.actionBtnText}>📸 Hoàn thành</Text>
                         </TouchableOpacity>
                     )}
                 </View>
@@ -178,57 +186,77 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.clayCard,
         borderRadius: 24,
         padding: 20,
-        marginBottom: 16,
+        marginBottom: 20,
         marginHorizontal: 20,
-        elevation: 6,
+        shadowColor: '#A68A64',
+        shadowOffset: { width: 6, height: 6 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 8,
     },
     cardHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
-        marginBottom: 14,
+        marginBottom: 16,
     },
     cardLeft: {
         flexDirection: 'row',
-        gap: 14,
+        gap: 16,
         flex: 1,
     },
     iconBox: {
-        width: 44,
-        height: 44,
-        borderRadius: 14,
+        width: 48,
+        height: 48,
+        borderRadius: 16,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: 'rgba(255,255,255,0.3)',
+        borderWidth: 1,
+        borderColor: COLORS.whiteOp,
     },
     cardTitle: {
-        fontSize: 16,
+        fontSize: 18,
         fontWeight: 'bold',
         color: '#FFF',
+        textShadowColor: 'rgba(0,0,0,0.1)',
+        textShadowOffset: { width: 1, height: 1 },
+        textShadowRadius: 2,
     },
     cardSubtitle: {
         fontSize: 12,
         fontWeight: '500',
         color: 'rgba(93, 64, 55, 0.7)',
-        marginTop: 2,
+        marginTop: 4,
+    },
+    rewardRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    inlineRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
     },
     rewardBadge: {
         backgroundColor: '#FEF08A',
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 12,
+        borderColor: '#FEF08A',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 8,
+        borderWidth: 1,
     },
     rewardText: {
         fontSize: 12,
         fontWeight: 'bold',
-        color: '#713F12',
+        color: '#6A7306',
     },
     lateBadge: {
         backgroundColor: '#FEF2F2',
         paddingHorizontal: 6,
         paddingVertical: 2,
         borderRadius: 6,
-        marginLeft: 6,
+        marginLeft: 8,
         borderWidth: 1,
         borderColor: '#FCA5A5',
     },
@@ -241,11 +269,14 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        backgroundColor: '#FEF3C7',
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 8,
+        backgroundColor: '#FFFBEB',
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 10,
         marginBottom: 12,
+    },
+    penaltyBanner: {
+        backgroundColor: '#FEF2F2',
     },
     pendingText: {
         fontSize: 12,
@@ -258,30 +289,31 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     xpBadge: {
-        backgroundColor: 'rgba(255,255,255,0.3)',
+        backgroundColor: 'rgba(255,255,255,0.9)',
+        borderColor: '#22C55E',
         paddingHorizontal: 10,
         paddingVertical: 4,
         borderRadius: 8,
+        borderWidth: 1,
     },
     xpBadgeText: {
         fontSize: 12,
         fontWeight: 'bold',
-        color: '#5D4037',
+        color: '#22C55E',
     },
     strikethrough: {
         textDecorationLine: 'line-through',
         opacity: 0.5,
     },
     actionBtn: {
-        backgroundColor: '#10B981',
+        backgroundColor: 'rgba(255,255,255,0.9)',
         paddingHorizontal: 16,
         paddingVertical: 8,
         borderRadius: 12,
     },
     actionBtnText: {
-        color: '#FFFFFF',
-        fontSize: 13,
-        fontWeight: '700',
+        color: COLORS.clayAccent2,
+        fontSize: 12,
+        fontWeight: 'bold',
     },
 });
-

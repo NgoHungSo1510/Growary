@@ -1,3 +1,4 @@
+import type { StreakShieldConfigDTO } from '@shared';
 import { httpClient } from './client';
 
 export const rewardService = {
@@ -63,5 +64,22 @@ export const rewardService = {
 
     async uploadImage(base64Image: string) {
         return httpClient.post<{ url: string; imageUrl?: string }>('/upload/proof', { image: base64Image });
+    },
+
+    /**
+     * Fetch the Admin-configured Streak Shield & Coin Rescue rules.
+     * @returns Current StreakShieldConfigDTO from the backend
+     */
+    async getStreakShieldConfig() {
+        return httpClient.get<{ config: StreakShieldConfigDTO }>('/admin/streak-shield-config');
+    },
+
+    /**
+     * Update the Admin-configured Streak Shield & Coin Rescue rules.
+     * @param data - Updated StreakShieldConfigDTO payload
+     * @returns Confirmation message and normalized StreakShieldConfigDTO
+     */
+    async updateStreakShieldConfig(data: StreakShieldConfigDTO) {
+        return httpClient.put<{ message: string; config: StreakShieldConfigDTO }>('/admin/streak-shield-config', data);
     },
 };

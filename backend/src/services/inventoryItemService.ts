@@ -14,6 +14,7 @@ import {
 interface PopulatedMysteryBox {
     _id: Types.ObjectId | string;
     name?: string;
+    description?: string;
     rarity?: string;
     imageUrl?: string;
 }
@@ -22,6 +23,7 @@ interface PopulatedSpecialItem {
     _id: Types.ObjectId | string;
     type?: string;
     name?: string;
+    description?: string;
     imageUrl?: string;
     isFragmentable?: boolean;
     requiredFragments?: number;
@@ -92,6 +94,7 @@ export const getUserInventoryItems = async (userId: string): Promise<InventoryIt
                 itemType: 'mystery_box',
                 quantity: item.quantity,
                 displayName: box?.name || 'Hộp Quà Bí Ẩn',
+                description: box?.description,
                 rarity,
                 imageUrl: box?.imageUrl,
                 color: getMysteryBoxColor(rarity),
@@ -219,8 +222,6 @@ export const exchangeItemFragment = async (
 
     if (mapping && mapping.reward && typeof mapping.reward === 'object' && '_id' in mapping.reward) {
         const mappedReward = mapping.reward as MappedRewardDoc;
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + 30);
 
         const voucher = await Voucher.create({
             user: userId,
@@ -229,7 +230,6 @@ export const exchangeItemFragment = async (
             pointCostSnapshot: 0,
             rewardTitleSnapshot: mappedReward.title || specialItemDoc.name,
             fragmentType: specialItemDoc.type,
-            expiresAt,
         });
 
         return {

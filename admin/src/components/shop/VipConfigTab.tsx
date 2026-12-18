@@ -1,9 +1,10 @@
 import React from 'react';
 import { adminApi } from '../../services/api';
+import type { VipTierInfo } from '../../types';
 
 interface VipConfigTabProps {
-    vipTiers: any[];
-    setVipTiers: React.Dispatch<React.SetStateAction<any[]>>;
+    vipTiers: VipTierInfo[];
+    setVipTiers: React.Dispatch<React.SetStateAction<VipTierInfo[]>>;
 }
 
 export const VipConfigTab: React.FC<VipConfigTabProps> = ({ vipTiers, setVipTiers }) => {
@@ -11,8 +12,9 @@ export const VipConfigTab: React.FC<VipConfigTabProps> = ({ vipTiers, setVipTier
         try {
             await adminApi.updateVipConfig(vipTiers);
             alert('Lưu cấu hình VIP thành công!');
-        } catch (e: any) {
-            alert('Lỗi khi lưu VIP: ' + e.message);
+        } catch (e: unknown) {
+            const msg = e instanceof Error ? e.message : 'Lỗi không xác định';
+            alert('Lỗi khi lưu VIP: ' + msg);
         }
     };
 
@@ -25,9 +27,27 @@ export const VipConfigTab: React.FC<VipConfigTabProps> = ({ vipTiers, setVipTier
         try {
             const res = await adminApi.resetVip(userId, resetToTier);
             alert(`Reset VIP thành công cho User: ${res.user?.username || userId}`);
-        } catch (e: any) {
-            alert('Lỗi khi reset VIP: ' + e.message);
+        } catch (e: unknown) {
+            const msg = e instanceof Error ? e.message : 'Lỗi không xác định';
+            alert('Lỗi khi reset VIP: ' + msg);
         }
+    };
+
+    const updateTierField = (
+        idx: number,
+        field: 'minSpending' | 'cashbackPercent' | 'discountPercent',
+        rawValue: string
+    ) => {
+        const numeric = Number(rawValue);
+        const safeValue = Number.isFinite(numeric) ? Math.max(0, numeric) : 0;
+        const clampedValue =
+            field === 'minSpending' ? safeValue : Math.min(100, safeValue);
+
+        setVipTiers((prev) =>
+            prev.map((item, i) =>
+                i === idx ? { ...item, [field]: clampedValue } : item
+            )
+        );
     };
 
     return (
@@ -40,7 +60,7 @@ export const VipConfigTab: React.FC<VipConfigTabProps> = ({ vipTiers, setVipTier
                 </div>
             </div>
             <div className="card__body" style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', minWidth: 600 }}>
+                <table style={{ width: '100%', minWidth: 680 }}>
                     <thead>
                         <tr>
                             <th>Cấp</th>
@@ -48,36 +68,42 @@ export const VipConfigTab: React.FC<VipConfigTabProps> = ({ vipTiers, setVipTier
                             <th>Tên hạng</th>
                             <th>Chi tiêu tối thiểu (G)</th>
                             <th>Hoàn tiền cuối tháng (%)</th>
+                            <th>Chiết khấu mua hàng (%)</th>
                             <th>Màu sắc</th>
                         </tr>
                     </thead>
                     <tbody>
                         {vipTiers.map((tier, idx) => (
-                            <tr key={idx}>
+                            <tr key={tier.tier ?? idx}>
                                 <td>{tier.tier}</td>
                                 <td style={{ fontSize: '20px' }}>{tier.icon}</td>
                                 <td style={{ fontWeight: 'bold', color: tier.color }}>{tier.name}</td>
                                 <td>
                                     <input
                                         type="number"
+                                        min={0}
                                         value={tier.minSpending}
-                                        onChange={e => {
-                                            const newTiers = [...vipTiers];
-                                            newTiers[idx].minSpending = Number(e.target.value);
-                                            setVipTiers(newTiers);
-                                        }}
+                                        onChange={e => updateTierField(idx, 'minSpending', e.target.value)}
                                         style={{ width: 100, padding: 8 }}
                                     />
                                 </td>
                                 <td>
                                     <input
                                         type="number"
+                                        min={0}
+                                        max={100}
                                         value={tier.cashbackPercent}
-                                        onChange={e => {
-                                            const newTiers = [...vipTiers];
-                                            newTiers[idx].cashbackPercent = Number(e.target.value);
-                                            setVipTiers(newTiers);
-                                        }}
+                                        onChange={e => updateTierField(idx, 'cashbackPercent', e.target.value)}
+                                        style={{ width: 80, padding: 8 }}
+                                    />
+                                </td>
+                                <td>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={100}
+                                        value={tier.discountPercent ?? 0}
+                                        onChange={e => updateTierField(idx, 'discountPercent', e.target.value)}
                                         style={{ width: 80, padding: 8 }}
                                     />
                                 </td>

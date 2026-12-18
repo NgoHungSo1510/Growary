@@ -3,6 +3,12 @@ import * as SecureStore from '../utils/storage';
 import Constants from 'expo-constants';
 import { DailyPlan, GrantedRewards } from '../types';
 import type {
+    AccountNotificationItem,
+    AvatarFrameConversionRewardDTO,
+    AvatarFrameDTO,
+    AvatarFrameDuplicateConfigDTO,
+    AvatarFrameRarity,
+    BossCollectionWithProgress,
     EquipAvatarFramePayload,
     PassTrackType,
     SeasonPassActionResponse,
@@ -10,7 +16,6 @@ import type {
     SeasonPassLeaderboardResponse,
     SeasonPassMyProgressResponse,
 } from '@shared';
-import { enqueueOfflineTaskAction } from '../utils/offlineQueue';
 import {
     isNetworkOrServerSleepError,
     isServerReachable,
@@ -43,17 +48,20 @@ class ApiService {
     constructor() {
         this.api = axios.create({
             baseURL: API_URL,
-            timeout: 5000,
+            timeout: 35000,
             headers: {
                 'Content-Type': 'application/json',
             },
         });
 
-        // Add auth token to requests with dynamic fast-fail timeout
+        // Add auth token & RV-09 3-tier timeout (GET=35s, writes=5s/2.5s unless caller sets explicit timeout)
         this.api.interceptors.request.use(
             async (config) => {
-                if (!isServerReachable()) {
-                    config.timeout = 2500;
+                const method = (config.method || 'get').toLowerCase();
+                const isRead = method === 'get' || method === 'head';
+                const hasCustomTimeout = config.timeout !== undefined && config.timeout !== 35000;
+                if (!isRead && !hasCustomTimeout) {
+                    config.timeout = isServerReachable() ? 5000 : 2500;
                 }
                 const token = await SecureStore.getItemAsync('authToken');
                 if (token) {
@@ -79,10 +87,9 @@ class ApiService {
                     setGlobalSyncState({ isOffline: true });
                     wakeServerInBackground(
                         () =>
-                            axios.post(
-                                `${API_URL}/auth/session/heartbeat`,
-                                {},
-                                { timeout: 45000 }
+                            axios.get(
+                                `${API_URL}/health`,
+                                { timeout: 60000 }
                             ),
                         async () => {
                             await flushOfflineQueue();
@@ -104,14 +111,14 @@ class ApiService {
         return response.data;
     }
 
-    async post<T = any>(path: string, data?: any): Promise<T> {
-        const response = await this.api.post<T>(path, data);
+    async post<T = any>(path: string, data?: any, timeout?: number): Promise<T> {
+        const response = await this.api.post<T>(path, data, timeout ? { timeout } : undefined);
         return response.data;
     }
 
     // ============ AUTH ============
     async register(username: string, email: string, password: string) {
-        const response = await this.api.post('/auth/register', { username, email, password });
+        const response = await this.api.post('/auth/register', { username, email, password }, { timeout: 35000 });
         if (response.data.token) {
             await SecureStore.setItemAsync('authToken', response.data.token);
         }
@@ -119,7 +126,7 @@ class ApiService {
     }
 
     async login(email: string, password: string) {
-        const response = await this.api.post('/auth/login', { email, password });
+        const response = await this.api.post('/auth/login', { email, password }, { timeout: 35000 });
         if (response.data.token) {
             await SecureStore.setItemAsync('authToken', response.data.token);
         }
@@ -154,18 +161,33 @@ class ApiService {
     }
 
     // ============ NOTIFICATIONS ============
-    async getNotifications(page = 1, limit = 20) {
-        const response = await this.api.get(`/notifications?page=${page}&limit=${limit}`);
+    async getNotifications(
+        page = 1,
+        limit = 20,
+        type?: AccountNotificationItem['type'] | string
+    ): Promise<{ notifications: AccountNotificationItem[]; totalPages: number; currentPage: number }> {
+        const response = await this.api.get<{
+            notifications: AccountNotificationItem[];
+            totalPages: number;
+            currentPage: number;
+        }>('/notifications', {
+            params: { page, limit, ...(type ? { type } : {}) },
+        });
         return response.data;
     }
 
-    async markNotificationAsRead(id: string) {
-        const response = await this.api.patch(`/notifications/${id}/read`);
+    async markNotificationAsRead(id: string): Promise<{ notification: AccountNotificationItem }> {
+        const response = await this.api.patch<{ notification: AccountNotificationItem }>(`/notifications/${id}/read`);
         return response.data;
     }
 
-    async getUnreadNotificationCount() {
-        const response = await this.api.get(`/notifications/unread-count`);
+    async markAllNotificationsAsRead(): Promise<{ success: boolean }> {
+        const response = await this.api.post<{ success: boolean }>('/notifications/read-all');
+        return response.data;
+    }
+
+    async getUnreadNotificationCount(): Promise<{ count: number }> {
+        const response = await this.api.get<{ count: number }>('/notifications/unread-count');
         return response.data;
     }
 
@@ -207,13 +229,18 @@ class ApiService {
     }
 
     async uploadProofImage(base64Image: string) {
-        const response = await this.api.post('/upload/proof', { image: base64Image });
+        const response = await this.api.post(
+            '/upload/proof',
+            { image: base64Image },
+            { timeout: isServerReachable() ? 15000 : 2500 }
+        );
         return response.data;
     }
 
     /**
      * Hoàn thành nhiệm vụ kèm ảnh chứng minh một cách an toàn ngoại tuyến.
-     * Khi mất kết nối hoặc server gián đoạn (502/503/504/timeout), tự động xếp vào offlineQueue.
+     * Khi mất kết nối hoặc server gián đoạn (502/503/504/timeout), trả về offlineQueued=true
+     * để tầng caller (applyOfflineTaskCompletion) lưu cục bộ và xếp hàng đợi 1 lần duy nhất.
      */
     async completeTaskWithProofOfflineSafe(
         planId: string,
@@ -251,12 +278,6 @@ class ApiService {
                 Boolean(error.message && error.message.includes('Network Error'));
 
             if (isNetworkOrServerDown) {
-                await enqueueOfflineTaskAction({
-                    planId,
-                    taskIndex,
-                    isCompleted: true,
-                    proofImageBase64: base64Image,
-                });
                 return {
                     offlineQueued: true,
                     taskIndex,
@@ -365,13 +386,31 @@ class ApiService {
     }
 
     // ============ BOSS COLLECTIONS ============
-    async getMyBossCollections() {
-        const response = await this.api.get('/events/boss/collections');
+    async getMyBossCollections(): Promise<{ collections: BossCollectionWithProgress[] }> {
+        const response = await this.api.get<{ collections: BossCollectionWithProgress[] }>('/events/boss/collections');
         return response.data;
     }
 
-    async claimCollectionReward(collectionId: string) {
-        const response = await this.api.post(`/events/boss/collections/${collectionId}/claim`);
+    async claimCollectionReward(collectionId: string): Promise<{
+        success: boolean;
+        ticketsGranted: number;
+        frameReward?: AvatarFrameDTO | null;
+        duplicateConversion?: {
+            frameName: string;
+            rarity: AvatarFrameRarity;
+            reward: AvatarFrameConversionRewardDTO;
+        } | null;
+    }> {
+        const response = await this.api.post<{
+            success: boolean;
+            ticketsGranted: number;
+            frameReward?: AvatarFrameDTO | null;
+            duplicateConversion?: {
+                frameName: string;
+                rarity: AvatarFrameRarity;
+                reward: AvatarFrameConversionRewardDTO;
+            } | null;
+        }>(`/events/boss/collections/${collectionId}/claim`);
         return response.data;
     }
 
@@ -444,7 +483,11 @@ class ApiService {
     }
 
     async unlockElitePass(): Promise<SeasonPassActionResponse> {
-        const response = await this.api.post<SeasonPassActionResponse>('/season-pass/unlock-elite');
+        const response = await this.api.post<SeasonPassActionResponse>(
+            '/season-pass/unlock-elite',
+            undefined,
+            { timeout: 15000 }
+        );
         return response.data;
     }
 
@@ -474,12 +517,58 @@ class ApiService {
     }
 
     async withdrawPassVault(): Promise<SeasonPassActionResponse> {
-        const response = await this.api.post<SeasonPassActionResponse>('/season-pass/withdraw-vault');
+        const response = await this.api.post<SeasonPassActionResponse>(
+            '/season-pass/withdraw-vault',
+            undefined,
+            { timeout: 15000 }
+        );
         return response.data;
     }
 
     async equipPassAvatarFrame(payload: EquipAvatarFramePayload): Promise<{ avatarFrame: string | null }> {
         const response = await this.api.post<{ avatarFrame: string | null }>('/season-pass/equip-frame', payload);
+        return response.data;
+    }
+
+    // ============ AVATAR FRAMES ============
+    async getAvatarFrames(): Promise<{
+        frames: AvatarFrameDTO[];
+        unlockedFrameIds: string[];
+        equippedFrameId: string | null;
+        duplicateConfig: AvatarFrameDuplicateConfigDTO;
+    }> {
+        const response = await this.api.get<{
+            frames: AvatarFrameDTO[];
+            unlockedFrameIds: string[];
+            equippedFrameId: string | null;
+            duplicateConfig: AvatarFrameDuplicateConfigDTO;
+        }>('/avatar-frames');
+        return response.data;
+    }
+
+    async equipAvatarFrame(frameId: string | null): Promise<{ avatarFrame: string | null }> {
+        const response = await this.api.post<{ avatarFrame: string | null }>('/avatar-frames/equip', { frameId });
+        return response.data;
+    }
+
+    // ============ STREAK SHIELD ============
+    async rescueStreakWithCoins(): Promise<{
+        message: string;
+        currentStreak: number;
+        coinsSpent: number;
+        remainingCoins: number;
+    }> {
+        const response = await this.api.post<{
+            message: string;
+            currentStreak: number;
+            coinsSpent: number;
+            remainingCoins: number;
+        }>('/streak/rescue');
+        return response.data;
+    }
+
+    async abandonStreak(): Promise<{ message: string; currentStreak: number }> {
+        const response = await this.api.post<{ message: string; currentStreak: number }>('/streak/abandon');
         return response.data;
     }
 }

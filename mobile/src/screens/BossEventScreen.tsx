@@ -9,7 +9,6 @@ import {
     Animated,
     Easing,
     ActivityIndicator,
-    FlatList,
     Alert,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -21,7 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import ClayHeader from '../components/ClayHeader';
 import { GlobalSyncStatusBar } from '../components/GlobalSyncStatusBar';
 import { isNetworkOrServerSleepError } from '../services/serverReachability';
-import { executeOfflineBossAttack } from '../utils/bossOfflineEngine';
+import { executeOfflineBossAttack, getBossWeekLabel, MYSTERY_TITLES } from '../utils/bossOfflineEngine';
 
 import MiniGameModal from '../components/MiniGameModal';
 import AttackResultModal from '../components/AttackResultModal';
@@ -34,36 +33,14 @@ import {
     BossRecord,
     BossWeekCollectionSection,
 } from '../components/boss';
-import { BossCollectionWithProgress, MiniGameType, PlayableMiniGameKey } from '../../../shared/types/boss';
+import { useBossCollections } from '../hooks';
+import { MiniGameType, PlayableMiniGameKey } from '../../../shared/types/boss';
 import {
     getEventCache,
     setEventCache,
-    clearEventCache,
+    removeEventCache,
     buildEventCacheKey,
 } from '../utils/eventCache';
-
-const getWeekNumber = (d: Date): number => {
-    d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-};
-
-const getWeekLabel = (weekActivatedAt?: string): string => {
-    if (!weekActivatedAt) return 'HOT EVENT';
-    const d = new Date(weekActivatedAt);
-    const dEnd = new Date(d);
-    dEnd.setDate(dEnd.getDate() + 6);
-    return `W${getWeekNumber(d)} (${d.getDate()}/${d.getMonth() + 1} - ${dEnd.getDate()}/${dEnd.getMonth() + 1})`;
-};
-
-const MYSTERY_TITLES = [
-    'Nhân vật bí ẩn nào đây?',
-    'Liệu bạn có kịp mở khóa nhân vật lần này không?',
-    'Một bóng đen bí ẩn đang chờ bạn...',
-    'Hãy thu thập sức mạnh để giải mã!',
-    'Bí ẩn sắp được hé lộ!',
-];
 
 export default function BossEventScreen({ route }: any) {
     const navigation = useNavigation<any>();
@@ -76,7 +53,7 @@ export default function BossEventScreen({ route }: any) {
     const [enabledMiniGames, setEnabledMiniGames] = useState<PlayableMiniGameKey[]>(['tap', 'reflex', 'quiz', 'memory']);
     const [attackBossId, setAttackBossId] = useState<string | null>(null);
     const [activeStoryBoss, setActiveStoryBoss] = useState<ActiveBoss | null>(null);
-    const [collections, setCollections] = useState<BossCollectionWithProgress[]>([]);
+    const { collections, refresh: refreshCollections } = useBossCollections({ autoLoad: false });
     const [isLoading, setIsLoading] = useState(true);
 
     const activeCollectionId = React.useMemo(() => {
@@ -120,7 +97,6 @@ export default function BossEventScreen({ route }: any) {
     const fetchData = useCallback(
         async (showLoadingIfEmpty = false) => {
             const payloadKey = buildEventCacheKey('active_bosses_payload', user?._id);
-            const colKey = buildEventCacheKey('boss_collections', user?._id);
             if (showLoadingIfEmpty && bosses.length === 0) {
                 setIsLoading(true);
             }
@@ -155,19 +131,14 @@ export default function BossEventScreen({ route }: any) {
                     setRecords([]);
                     await setEventCache(payloadKey, { activeBosses: [], userRecords: [] });
                 }
-
-                const colRes = await apiService.get('/events/boss/collections');
-                if (colRes.collections) {
-                    setCollections(colRes.collections);
-                    await setEventCache(colKey, colRes.collections);
-                }
+                void refreshCollections(true);
             } catch (error) {
                 console.error('Fetch boss error:', error);
             } finally {
                 setIsLoading(false);
             }
         },
-        [user?._id, bosses.length, applyPayload]
+        [user?._id, bosses.length, applyPayload, refreshCollections]
     );
 
     useEffect(() => {
@@ -194,14 +165,11 @@ export default function BossEventScreen({ route }: any) {
             let isMounted = true;
             const initFromCache = async () => {
                 const payloadKey = buildEventCacheKey('active_bosses_payload', user?._id);
-                const colKey = buildEventCacheKey('boss_collections', user?._id);
-                const [cachedPayload, cachedCol] = await Promise.all([
-                    getEventCache<{ activeBosses: ActiveBoss[]; userRecords: BossRecord[] }>(payloadKey),
-                    getEventCache<any[]>(colKey),
-                ]);
+                const cachedPayload = await getEventCache<{ activeBosses: ActiveBoss[]; userRecords: BossRecord[] }>(
+                    payloadKey
+                );
                 if (isMounted && cachedPayload.data) {
                     applyPayload(cachedPayload.data);
-                    if (cachedCol.data) setCollections(cachedCol.data);
                     setIsLoading(false);
                 }
                 fetchData(false);
@@ -269,7 +237,8 @@ export default function BossEventScreen({ route }: any) {
                 isCritical: res.isCritical,
             });
             setIsAttackResultVisible(true);
-            await clearEventCache();
+            await removeEventCache(buildEventCacheKey('active_bosses_payload', user?._id));
+            await removeEventCache(buildEventCacheKey('active_bosses_list', user?._id));
             await fetchData(false);
         } catch (error: any) {
             if (isNetworkOrServerSleepError(error) && attackBossId) {
@@ -293,6 +262,13 @@ export default function BossEventScreen({ route }: any) {
                         isCritical: offlineRes.attackResult.isCritical,
                     });
                     setIsAttackResultVisible(true);
+                    if (
+                        offlineRes.attackResult.bossCurrentHp <= 0 ||
+                        (offlineRes.attackResult.overflowBossCurrentHp !== undefined &&
+                            offlineRes.attackResult.overflowBossCurrentHp <= 0)
+                    ) {
+                        void refreshCollections(true);
+                    }
                     return;
                 } catch (offlineErr: any) {
                     Alert.alert('Lỗi', offlineErr.message || 'Không thể tấn công offline.');
@@ -345,7 +321,7 @@ export default function BossEventScreen({ route }: any) {
 
                     <View style={styles.timerBadge}>
                         <MaterialIcons name="calendar-today" size={20} color={COLORS.clayAccent2} />
-                        <Text style={styles.timerText}>{getWeekLabel(bosses[0].weekActivatedAt)}</Text>
+                        <Text style={styles.timerText}>{getBossWeekLabel(bosses[0].weekActivatedAt)}</Text>
                     </View>
                 </View>
 
@@ -449,7 +425,4 @@ const styles = StyleSheet.create({
     timerBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.clayCard, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14 },
     timerText: { fontSize: 13, fontWeight: 'bold', color: COLORS.clayText },
     collectionActionBtn: { width: 40, height: 40, borderRadius: 14, backgroundColor: COLORS.clayAccent1, alignItems: 'center', justifyContent: 'center' },
-    unlockedBox: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(139,92,246,0.1)', padding: 16, borderRadius: 20, borderWidth: 1.5, borderColor: '#8b5cf6', marginBottom: 20 },
-    unlockedTitle: { fontSize: 15, fontWeight: 'bold', color: '#8b5cf6' },
-    unlockedDesc: { fontSize: 12, color: 'rgba(93,64,55,0.7)', marginTop: 2 },
 });

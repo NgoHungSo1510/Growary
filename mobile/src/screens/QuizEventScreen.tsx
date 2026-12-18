@@ -32,6 +32,7 @@ export default function QuizEventScreen() {
     const {
         phase,
         status,
+        inactiveMessage,
         session,
         currentIndex,
         timeLeft,
@@ -133,6 +134,7 @@ export default function QuizEventScreen() {
                 {phase === 'lobby' && status && (
                     <QuizLobbyView
                         status={status}
+                        inactiveMessage={inactiveMessage}
                         isBusy={isBusy}
                         onStart={start}
                         onOpenLeaderboard={handleOpenLeaderboard}
@@ -162,6 +164,7 @@ export default function QuizEventScreen() {
                             totalSeconds={session.questionTimeSec || 30}
                             selectedIndex={selectedIndex}
                             correctIndex={lastAnswer?.correctIndex ?? null}
+                            explanation={lastAnswer?.explanation}
                             locked={phase === 'answer_reveal'}
                             onSelect={answer}
                         />
@@ -182,6 +185,7 @@ export default function QuizEventScreen() {
             <QuizLeaderboardModal
                 visible={showLeaderboard}
                 data={leaderboard}
+                weeklyRewards={status?.event?.weeklyRewards}
                 onClose={handleCloseLeaderboard}
             />
         </SafeAreaView>

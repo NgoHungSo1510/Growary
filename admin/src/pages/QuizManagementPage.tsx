@@ -1,11 +1,4 @@
-import { useState, useEffect } from 'react';
-import {
-  QuizEventDTO,
-  QuizTopicAdminDTO,
-  QuizTopicDTO,
-  QuizQuestionAdminDTO,
-} from '@shared';
-import { quizService, QuizEventStatsDTO } from '../services/quizService';
+import { useState } from 'react';
 import {
   QuizEventModal,
   QuizTopicModal,
@@ -14,153 +7,16 @@ import {
   QuizTopicsTable,
   QuizQuestionsTable,
   QuizStatsView,
+  QuizWeeklyConfigBar,
 } from '../components/quiz';
-
-type Tab = 'events' | 'topics' | 'questions' | 'stats';
+import { ConfirmModal } from '../components/common';
+import { useQuizAdmin, QuizAdminTab, QUESTIONS_PAGE_LIMIT } from '../hooks/useQuizAdmin';
 
 export default function QuizManagementPage({ embedded = false }: { embedded?: boolean } = {}) {
-  const [tab, setTab] = useState<Tab>('events');
+  const [tab, setTab] = useState<QuizAdminTab>('events');
+  const quiz = useQuizAdmin(tab);
 
-  // ── Events state ──
-  const [events, setEvents] = useState<QuizEventDTO[]>([]);
-  const [editEvent, setEditEvent] = useState<Partial<QuizEventDTO> | null>(null);
-  const [showEventModal, setShowEventModal] = useState(false);
-
-  // ── Topics state ──
-  const [topics, setTopics] = useState<QuizTopicAdminDTO[]>([]);
-  const [editTopic, setEditTopic] = useState<Partial<QuizTopicDTO> | null>(null);
-  const [showTopicModal, setShowTopicModal] = useState(false);
-
-  // ── Questions state ──
-  const [questions, setQuestions] = useState<QuizQuestionAdminDTO[]>([]);
-  const [filterTopicId, setFilterTopicId] = useState('');
-  const [editQuestion, setEditQuestion] = useState<Partial<QuizQuestionAdminDTO> | null>(null);
-  const [showQuestionModal, setShowQuestionModal] = useState(false);
-
-  // ── Stats state ──
-  const [stats, setStats] = useState<QuizEventStatsDTO | null>(null);
-  const [statsEventId, setStatsEventId] = useState('');
-
-  useEffect(() => {
-    fetchAll();
-  }, []);
-
-  const fetchAll = async () => {
-    try {
-      const [evRes, topRes, qRes] = await Promise.all([
-        quizService.getQuizEvents(),
-        quizService.getQuizTopics(),
-        quizService.getQuizQuestions(),
-      ]);
-      setEvents(evRes.events);
-      setTopics(topRes.topics);
-      setQuestions(qRes.questions);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi tải dữ liệu';
-      alert(msg);
-    }
-  };
-
-  // ────────── TAB: EVENTS ──────────
-  const saveEvent = async (eventData: Partial<QuizEventDTO>) => {
-    if (!eventData?.title || !eventData.startTime || !eventData.endTime) {
-      alert('Vui lòng nhập đủ Tên, Thời gian bắt đầu, Thời gian kết thúc');
-      return;
-    }
-    try {
-      if (eventData._id) {
-        await quizService.updateQuizEvent(eventData._id, eventData);
-      } else {
-        await quizService.createQuizEvent(eventData);
-      }
-      setShowEventModal(false);
-      setEditEvent(null);
-      await fetchAll();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Lỗi lưu sự kiện');
-    }
-  };
-
-  const deleteEvent = async (id: string) => {
-    if (!confirm('Xóa sự kiện quiz này?')) return;
-    try {
-      await quizService.deleteQuizEvent(id);
-      await fetchAll();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Lỗi xóa sự kiện');
-    }
-  };
-
-  // ────────── TAB: TOPICS ──────────
-  const saveTopic = async (topicData: Partial<QuizTopicDTO>) => {
-    if (!topicData?.name) {
-      alert('Nhập tên chủ đề');
-      return;
-    }
-    try {
-      if (topicData._id) {
-        await quizService.updateQuizTopic(topicData._id, topicData);
-      } else {
-        await quizService.createQuizTopic(topicData);
-      }
-      setShowTopicModal(false);
-      setEditTopic(null);
-      await fetchAll();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Lỗi lưu chủ đề');
-    }
-  };
-
-  // ────────── TAB: QUESTIONS ──────────
-  const saveQuestion = async (qData: Partial<QuizQuestionAdminDTO>) => {
-    if (
-      !qData?.topic ||
-      !qData.question ||
-      !qData.options ||
-      qData.options.length !== 4 ||
-      qData.correctIndex === undefined
-    ) {
-      alert('Nhập đủ chủ đề, câu hỏi, đúng 4 đáp án và đáp án đúng');
-      return;
-    }
-    try {
-      const topicId = typeof qData.topic === 'string' ? qData.topic : qData.topic._id;
-      const payload = { ...qData, topic: topicId };
-      if (qData._id) {
-        await quizService.updateQuizQuestion(qData._id, payload);
-      } else {
-        await quizService.createQuizQuestion(payload);
-      }
-      setShowQuestionModal(false);
-      setEditQuestion(null);
-      await fetchAll();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Lỗi lưu câu hỏi');
-    }
-  };
-
-  const deleteQuestion = async (id: string) => {
-    if (!confirm('Xóa câu hỏi?')) return;
-    try {
-      await quizService.deleteQuizQuestion(id);
-      await fetchAll();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Lỗi xóa câu hỏi');
-    }
-  };
-
-  const loadStats = async (eventId: string) => {
-    if (!eventId) return;
-    try {
-      const res = await quizService.getQuizEventStats(eventId);
-      setStats(res);
-      setStatsEventId(eventId);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Lỗi tải thống kê');
-    }
-  };
-
-  const activeEvent = events.find((e) => e.status === 'active');
+  const activeEvent = quiz.events.find((e) => e.status === 'active');
   const requiredQuestions = activeEvent ? activeEvent.questionsPerAttempt : 0;
 
   return (
@@ -171,7 +27,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           <button
             className="btn btn--primary"
             onClick={() => {
-              setEditEvent({
+              quiz.openEventModal({
                 status: 'upcoming',
                 colorBg: '#2563EB',
                 colorIcon: '#FFFFFF',
@@ -181,7 +37,6 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
                 attemptCooldownHours: 24,
                 questionsPerAttempt: 5,
               });
-              setShowEventModal(true);
             }}
           >
             + Tạo Sự Kiện
@@ -191,8 +46,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           <button
             className="btn btn--primary"
             onClick={() => {
-              setEditTopic({ colorAccent: '#2563EB', iconName: 'quiz', isActive: true });
-              setShowTopicModal(true);
+              quiz.openTopicModal({ colorAccent: '#2563EB', iconName: 'quiz', isActive: true });
             }}
           >
             + Thêm Chủ Đề
@@ -202,8 +56,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           <button
             className="btn btn--primary"
             onClick={() => {
-              setEditQuestion({ options: ['', '', '', ''], correctIndex: 0, difficulty: 'medium' });
-              setShowQuestionModal(true);
+              quiz.openQuestionModal({ options: ['', '', '', ''], correctIndex: 0, difficulty: 'medium' });
             }}
           >
             + Thêm Câu Hỏi
@@ -211,12 +64,34 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
         )}
       </div>
 
-      {/* Tab Navigation */}
-      <div
-        className="tab-bar"
-        style={{ display: 'flex', gap: 8, marginBottom: 24, borderBottom: '2px solid var(--border)' }}
-      >
-        {(['events', 'topics', 'questions', 'stats'] as Tab[]).map((t) => (
+      {quiz.notice && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            padding: '10px 14px',
+            marginBottom: 14,
+            borderRadius: 8,
+            background: quiz.notice.type === 'error' ? 'var(--danger-light)' : 'var(--success-light)',
+            color: quiz.notice.type === 'error' ? '#991B1B' : '#065F46',
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          <span>{quiz.notice.text}</span>
+          <button
+            type="button"
+            onClick={() => quiz.setNotice(null)}
+            style={{ background: 'none', color: 'inherit', fontWeight: 700, padding: '0 4px' }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      <div className="tab-bar" style={{ display: 'flex', gap: 8, marginBottom: 24, borderBottom: '2px solid var(--border)' }}>
+        {(['events', 'topics', 'questions', 'stats'] as QuizAdminTab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -237,68 +112,105 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
         ))}
       </div>
 
-      {/* Tab Panels */}
       {tab === 'events' && (
-        <QuizEventsTable
-          events={events}
-          onEdit={(ev) => { setEditEvent(ev); setShowEventModal(true); }}
-          onViewStats={(id) => { setTab('stats'); loadStats(id); }}
-          onDelete={deleteEvent}
-        />
+        <>
+          <QuizWeeklyConfigBar
+            config={quiz.weeklyConfig}
+            loading={quiz.loadingMeta}
+            savingConfig={quiz.savingConfig}
+            creatingWeekly={quiz.creatingWeekly}
+            scheduling3Months={quiz.scheduling3Months}
+            onUpdateConfig={quiz.updateWeeklyConfig}
+            onCreateWeekly={quiz.createWeeklyEvent}
+            onSchedule3Months={quiz.scheduleThreeMonths}
+          />
+          <QuizEventsTable
+            events={quiz.events}
+            busyEventId={quiz.busyEventId}
+            onEdit={(ev) => quiz.openEventModal(ev)}
+            onViewStats={(id) => { setTab('stats'); void quiz.loadStats(id); }}
+            onStatusAction={quiz.requestStatusAction}
+            onDistributeRewards={quiz.requestDistributeRewards}
+            onDelete={quiz.requestDeleteEvent}
+          />
+        </>
       )}
 
       {tab === 'topics' && (
         <QuizTopicsTable
-          topics={topics}
+          topics={quiz.topics}
           requiredQuestions={requiredQuestions}
-          onEdit={(t) => { setEditTopic(t); setShowTopicModal(true); }}
+          onEdit={(t) => quiz.openTopicModal(t)}
         />
       )}
 
       {tab === 'questions' && (
         <QuizQuestionsTable
-          questions={questions}
-          topics={topics}
-          filterTopicId={filterTopicId}
-          onFilterChange={setFilterTopicId}
-          onEdit={(q) => { setEditQuestion(q); setShowQuestionModal(true); }}
-          onDelete={deleteQuestion}
+          questions={quiz.questions}
+          topics={quiz.topics}
+          filterTopicId={quiz.filterTopicId}
+          filterDifficulty={quiz.filterDifficulty}
+          filterGrade={quiz.filterGrade}
+          searchText={quiz.searchInput}
+          page={quiz.questionPage}
+          limit={QUESTIONS_PAGE_LIMIT}
+          total={quiz.questionTotal}
+          totalPages={quiz.questionTotalPages}
+          loading={quiz.loadingQuestions}
+          onFilterTopicChange={(v) => { quiz.setFilterTopicId(v); quiz.setQuestionPage(1); }}
+          onFilterDifficultyChange={(v) => { quiz.setFilterDifficulty(v); quiz.setQuestionPage(1); }}
+          onFilterGradeChange={(v) => { quiz.setFilterGrade(v); quiz.setQuestionPage(1); }}
+          onSearchChange={quiz.setSearchInput}
+          onPageChange={quiz.setQuestionPage}
+          onEdit={(q) => quiz.openQuestionModal(q)}
+          onDelete={quiz.requestDeleteQuestion}
         />
       )}
 
       {tab === 'stats' && (
         <QuizStatsView
-          events={events}
-          stats={stats}
-          statsEventId={statsEventId}
-          onSelectEvent={loadStats}
+          events={quiz.events}
+          stats={quiz.stats}
+          statsEventId={quiz.statsEventId}
+          onSelectEvent={quiz.loadStats}
         />
       )}
 
-      {/* Modals */}
       <QuizEventModal
-        isOpen={showEventModal}
-        event={editEvent}
-        onClose={() => setShowEventModal(false)}
-        onSave={saveEvent}
-        onChange={setEditEvent}
+        isOpen={quiz.showEventModal}
+        event={quiz.editEvent}
+        mysteryBoxes={quiz.mysteryBoxes}
+        error={quiz.modalError}
+        onClose={quiz.closeEventModal}
+        onSave={quiz.saveEvent}
+        onChange={quiz.setEditEvent}
       />
-
       <QuizTopicModal
-        isOpen={showTopicModal}
-        topic={editTopic}
-        onClose={() => setShowTopicModal(false)}
-        onSave={saveTopic}
-        onChange={setEditTopic}
+        isOpen={quiz.showTopicModal}
+        topic={quiz.editTopic}
+        error={quiz.modalError}
+        onClose={quiz.closeTopicModal}
+        onSave={quiz.saveTopic}
+        onChange={quiz.setEditTopic}
       />
-
       <QuizQuestionModal
-        isOpen={showQuestionModal}
-        question={editQuestion}
-        topics={topics}
-        onClose={() => setShowQuestionModal(false)}
-        onSave={saveQuestion}
-        onChange={setEditQuestion}
+        isOpen={quiz.showQuestionModal}
+        question={quiz.editQuestion}
+        topics={quiz.topics}
+        error={quiz.modalError}
+        onClose={quiz.closeQuestionModal}
+        onSave={quiz.saveQuestion}
+        onChange={quiz.setEditQuestion}
+      />
+      <ConfirmModal
+        isOpen={Boolean(quiz.confirmState)}
+        title={quiz.confirmState?.title ?? ''}
+        message={quiz.confirmState?.message ?? ''}
+        confirmText={quiz.confirmState?.confirmText}
+        variant={quiz.confirmState?.variant ?? 'primary'}
+        isLoading={quiz.confirmLoading}
+        onConfirm={() => void quiz.executeConfirm()}
+        onClose={() => !quiz.confirmLoading && quiz.setConfirmState(null)}
       />
     </div>
   );

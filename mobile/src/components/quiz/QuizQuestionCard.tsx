@@ -8,7 +8,7 @@ import {
     Vibration,
 } from 'react-native';
 import { QuizQuestionPublic } from '@shared';
-import { COLORS, SHADOWS } from '../../theme';
+import { COLORS, SHADOWS, SPACING } from '../../theme';
 import { QuizTimerCircle } from './QuizTimerCircle';
 
 export interface QuizQuestionCardProps {
@@ -19,6 +19,7 @@ export interface QuizQuestionCardProps {
     totalSeconds: number;
     selectedIndex: number | null;
     correctIndex: number | null;
+    explanation?: string;
     locked: boolean;
     onSelect: (i: number) => void;
 }
@@ -36,10 +37,12 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
     totalSeconds,
     selectedIndex,
     correctIndex,
+    explanation,
     locked,
     onSelect,
 }) => {
     const shakeAnim = useRef(new Animated.Value(0)).current;
+    const isAnswered = locked && correctIndex !== null;
 
     // Trigger haptic & shake animation on wrong answer
     useEffect(() => {
@@ -192,6 +195,13 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                     );
                 })}
             </View>
+
+            {/* Answer Explanation (revealed only after submission) */}
+            {isAnswered && Boolean(explanation) && (
+                <View style={styles.explanationBox}>
+                    <Text style={styles.explanationText}>💡 {explanation}</Text>
+                </View>
+            )}
         </Animated.View>
     );
 };
@@ -273,5 +283,19 @@ const styles = StyleSheet.create({
         fontSize: 15,
         fontWeight: '600',
         lineHeight: 20,
+    },
+    explanationBox: {
+        marginTop: SPACING.md,
+        padding: SPACING.md,
+        borderRadius: 12,
+        backgroundColor: '#FEF9C3',
+        borderWidth: 1,
+        borderColor: '#FDE047',
+    },
+    explanationText: {
+        fontSize: 13,
+        fontWeight: '600',
+        lineHeight: 19,
+        color: COLORS.clayText,
     },
 });

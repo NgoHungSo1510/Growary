@@ -13,8 +13,17 @@ import { showApiError } from '../utils/errorHandler';
 import { buildEventCacheKey, getEventCache, setEventCache } from '../utils/eventCache';
 import { formatPassRewardSummary } from '../utils/seasonPassHelpers';
 import { isNetworkOrServerSleepError } from '../services/serverReachability';
-import { getCachedSnapshot, setCachedSnapshot, SNAPSHOT_KEYS } from '../services/offlineSnapshotStore';
-import { executeOfflinePassClaim } from '../utils/seasonPassOffline';
+import {
+    getCachedSnapshot,
+    removeCachedSnapshot,
+    setCachedSnapshot,
+    SNAPSHOT_KEYS,
+} from '../services/offlineSnapshotStore';
+import {
+    executeOfflinePassClaim,
+    executeOfflinePassVaultWithdraw,
+} from '../utils/seasonPassOffline';
+import type { User } from '../types';
 
 export interface UseSeasonPassReturn {
     data: SeasonPassMyProgressResponse | null;
@@ -86,23 +95,63 @@ export function useSeasonPass(): UseSeasonPassReturn {
             lockKey: string,
             actionFn: () => Promise<SeasonPassActionResponse>,
             shouldRefreshUser = true,
-            offlineFallback?: () => Promise<{ updatedProgress: SeasonPassMyProgressResponse; grantedRewards: PassGrantedRewards; message: string }>
+            offlineFallback?: () => Promise<
+                | { updatedProgress: SeasonPassMyProgressResponse; grantedRewards: PassGrantedRewards; message: string }
+                | SeasonPassActionResponse
+            >
         ) => {
             if (claimingKey) return;
             setClaimingKey(lockKey);
             try {
                 const res = await actionFn();
+                if (typeof res.remainingCoins === 'number') {
+                    const cachedUser = await getCachedSnapshot<User>(SNAPSHOT_KEYS.USER_PROFILE);
+                    if (cachedUser) {
+                        await setCachedSnapshot(SNAPSHOT_KEYS.USER_PROFILE, {
+                            ...cachedUser,
+                            coins: res.remainingCoins,
+                        });
+                    }
+                }
+                await removeCachedSnapshot(SNAPSHOT_KEYS.SHOP_DATA);
+                setData((prev) =>
+                    prev
+                        ? {
+                              ...prev,
+                              progress: res.progress,
+                              rankInfo: res.rankInfo,
+                              canUnlockEliteFreeByVip: res.progress.isEliteUnlocked
+                                  ? false
+                                  : prev.canUnlockEliteFreeByVip,
+                          }
+                        : prev
+                );
+                await Promise.all([
+                    shouldRefreshUser ? refreshUser() : Promise.resolve(),
+                    refresh(false),
+                ]);
                 const summary = formatPassRewardSummary(res.grantedRewards);
                 Alert.alert(res.message, summary);
-                await Promise.all([
-                    refresh(false),
-                    shouldRefreshUser ? refreshUser() : Promise.resolve(),
-                ]);
             } catch (err: unknown) {
                 if (isNetworkOrServerSleepError(err) && offlineFallback) {
                     try {
                         const offRes = await offlineFallback();
-                        setData(offRes.updatedProgress);
+                        if ('updatedProgress' in offRes) {
+                            setData(offRes.updatedProgress);
+                        } else {
+                            setData((prev) =>
+                                prev
+                                    ? {
+                                          ...prev,
+                                          progress: offRes.progress,
+                                          rankInfo: offRes.rankInfo,
+                                      }
+                                    : prev
+                            );
+                        }
+                        if (shouldRefreshUser) {
+                            await refreshUser();
+                        }
                         const summary = formatPassRewardSummary(offRes.grantedRewards);
                         Alert.alert(offRes.message + ' (Đã lưu Offline)', summary);
                         return;
@@ -111,6 +160,15 @@ export function useSeasonPass(): UseSeasonPassReturn {
                         Alert.alert('Lỗi', msg);
                         return;
                     }
+                }
+                const status = (err as { response?: { status?: number } })?.response?.status;
+                const isValidationErr = status === 400 || status === 403 || status === 409;
+                if (
+                    (lockKey === 'unlock-elite' || lockKey === 'withdraw-vault') &&
+                    !isValidationErr &&
+                    (isNetworkOrServerSleepError(err) || status === undefined || status >= 500)
+                ) {
+                    void Promise.all([refreshUser(), refresh(false)]);
                 }
                 showApiError(err, 'Thao tác Sổ Sứ Mệnh thất bại');
             } finally {
@@ -170,7 +228,13 @@ export function useSeasonPass(): UseSeasonPassReturn {
                 true,
                 data ? () => executeOfflinePassClaim({ progressResponse: data, claimKind: 'overcap', userId }) : undefined
             ),
-        withdrawVault: () => runAction('withdraw-vault', () => apiService.withdrawPassVault()),
+        withdrawVault: () =>
+            runAction(
+                'withdraw-vault',
+                () => apiService.withdrawPassVault(),
+                true,
+                () => executeOfflinePassVaultWithdraw(user?._id ?? user?.id)
+            ),
     };
 }
 

@@ -36,6 +36,7 @@ export default function InventoryScreen() {
     const [selectedMysteryBox, setSelectedMysteryBox] = useState<{
         boxId: string;
         name: string;
+        description?: string;
         rarity?: string;
         quantity: number;
         imageUrl?: string;
@@ -66,9 +67,13 @@ export default function InventoryScreen() {
             const res = await apiService.getInventory();
             const validItems = (res.inventory || []).filter((item: InventoryItem) => item.quantity > 0);
             setInventory(validItems);
-            await setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, { inventory: validItems });
-        } catch (e) {
-            console.error('Failed to load inventory', e);
+            const prev = await getCachedSnapshot<Record<string, unknown>>(SNAPSHOT_KEYS.INVENTORY);
+            await setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, {
+                ...(prev || {}),
+                inventory: validItems,
+            });
+        } catch {
+            // Keep cached inventory on network error
         } finally {
             setLoading(false);
         }
@@ -85,6 +90,7 @@ export default function InventoryScreen() {
             setSelectedMysteryBox({
                 boxId: item.boxId || item.id || item.itemType,
                 name: item.displayName,
+                description: item.description,
                 quantity: item.quantity,
                 rarity: item.rarity,
                 imageUrl: item.imageUrl,
@@ -103,6 +109,7 @@ export default function InventoryScreen() {
         const boxToOpen = {
             boxId: selectedItem.boxId || selectedItem.id || selectedItem.itemType,
             name: selectedItem.displayName,
+            description: selectedItem.description,
             quantity: selectedItem.quantity,
             rarity: selectedItem.rarity,
             imageUrl: selectedItem.imageUrl,

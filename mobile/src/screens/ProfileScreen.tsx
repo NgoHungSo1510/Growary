@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { APP_VERSION } from '../config';
 import {
     View,
@@ -15,47 +15,61 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import { useAuth } from '../context/AuthContext';
+import { useUnreadNotifications, useBossCollections } from '../hooks';
 import { apiService } from '../services/api';
 import { COLORS, FONT_SIZES, SHADOWS } from '../theme';
 import { VipMiniCard } from '../components/VipMiniCard';
 import { VipDetailSection } from '../components/profile/VipDetailSection';
 import { NotificationDiagnosticsModal } from '../components/profile/NotificationDiagnosticsModal';
+import { AvatarFramePickerModal } from '../components/profile/AvatarFramePickerModal';
+import { AvatarFrameRing } from '../components/common/AvatarFrameRing';
 import { ProfileSeasonBadge } from '../components/seasonPass';
-import { getAvatarFrameStyle } from '../utils/seasonPassHelpers';
+import { ensureAvatarFrameCatalog, resolveAvatarFrameMeta } from '../utils/avatarFrameMeta';
 import { VipStatusResponse } from '../types';
 
 const { width, height } = Dimensions.get('window');
 
 export default function ProfileScreen({ route }: any) {
     const { user, refreshUser, logout } = useAuth();
+    const { unreadCount, refreshUnreadCount } = useUnreadNotifications();
+    const {
+        collections,
+        totalUnlocked,
+        totalBosses,
+        refresh: refreshBossCollections,
+    } = useBossCollections();
     const navigation = useNavigation<any>();
     const [isUploading, setIsUploading] = useState(false);
     const [showNotifModal, setShowNotifModal] = useState(false);
+    const [showFramePicker, setShowFramePicker] = useState(false);
     const [vipResponse, setVipResponse] = useState<VipStatusResponse | null>(null);
-    const [bossStats, setBossStats] = useState<{ unlocked: number; total: number } | null>(null);
+    const hasBossCollections = collections.length > 0 || totalBosses > 0;
     const level = user?.level || 1;
     const levelTitle =
         level >= 10 ? 'Master' : level >= 5 ? 'Adventurer' : 'Beginner';
 
-    React.useEffect(() => {
-        apiService.getVipStatus()
-            .then(data => setVipResponse(data))
-            .catch(console.error);
+    useFocusEffect(
+        useCallback(() => {
+            let isActive = true;
 
-        apiService.getMyBossCollections()
-            .then((data: any) => {
-                if (data?.collections && Array.isArray(data.collections)) {
-                    const unlocked = data.collections.reduce((sum: number, c: any) => sum + (c.userProgress?.unlockedCount || 0), 0);
-                    const total = data.collections.reduce((sum: number, c: any) => sum + (c.userProgress?.totalCount || 0), 0);
-                    setBossStats({ unlocked, total });
-                }
-            })
-            .catch(() => undefined);
-    }, []);
+            apiService.getVipStatus()
+                .then((data) => {
+                    if (isActive) setVipResponse(data);
+                })
+                .catch(console.error);
+            void refreshUnreadCount();
+            void refreshBossCollections(true);
+            void ensureAvatarFrameCatalog();
+
+            return () => {
+                isActive = false;
+            };
+        }, [refreshUnreadCount, refreshBossCollections])
+    );
 
     const handleLogout = () => {
         Alert.alert('Đăng xuất', 'Bạn có chắc muốn đăng xuất?', [
@@ -94,7 +108,8 @@ export default function ProfileScreen({ route }: any) {
         }
     };
 
-    const activeFrame = getAvatarFrameStyle(user?.avatarFrame);
+    const activeFrameMeta = resolveAvatarFrameMeta(user?.avatarFrame);
+    const unlockedFrameCount = user?.unlockedAvatarFrames?.length ?? 0;
 
     return (
         <View style={styles.container}>
@@ -114,12 +129,7 @@ export default function ProfileScreen({ route }: any) {
 
                     {/* Avatar */}
                     <View style={styles.avatarContainer}>
-                        <View
-                            style={[
-                                styles.avatarFrame,
-                                activeFrame && { borderColor: activeFrame.borderColor },
-                            ]}
-                        >
+                        <AvatarFrameRing frameId={user?.avatarFrame} size={128} ringWidth={7}>
                             <LinearGradient
                                 colors={[COLORS.clayAccent1, COLORS.clayAccent2]}
                                 style={styles.avatarGradient}
@@ -136,7 +146,7 @@ export default function ProfileScreen({ route }: any) {
                                     </View>
                                 )}
                             </LinearGradient>
-                        </View>
+                        </AvatarFrameRing>
 
                         <TouchableOpacity style={styles.cameraBtn} onPress={handlePickImage} disabled={isUploading}>
                             <MaterialIcons name="photo-camera" size={20} color={COLORS.clayAccent2} />
@@ -170,6 +180,26 @@ export default function ProfileScreen({ route }: any) {
 
                 {/* --- SETTINGS LIST --- */}
                 <View style={styles.settingsList}>
+                    {/* Reward Mailbox */}
+                    <TouchableOpacity style={styles.clayTile} activeOpacity={0.7} onPress={() => navigation.navigate('Notifications')}>
+                        <View style={styles.tileLeft}>
+                            <View style={[styles.iconBox, { backgroundColor: '#FEF3C7' }]}>
+                                <MaterialIcons name="markunread-mailbox" size={24} color="#D97706" />
+                            </View>
+                            <View>
+                                <Text style={styles.tileTitle}>📬 Hộp thư nhận thưởng</Text>
+                                <Text style={styles.tileSubtitle}>Xem phần thưởng & thông báo hệ thống</Text>
+                            </View>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            {unreadCount > 0 && (
+                                <View style={styles.unreadCountPill}>
+                                    <Text style={styles.unreadCountPillText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+                                </View>
+                            )}
+                            <MaterialIcons name="chevron-right" size={24} color="rgba(93, 64, 55, 0.3)" />
+                        </View>
+                    </TouchableOpacity>
                     {/* Boss Collection Link */}
                     <TouchableOpacity style={styles.clayTile} activeOpacity={0.7} onPress={() => navigation.navigate('BossCollection')}>
                         <View style={styles.tileLeft}>
@@ -179,22 +209,39 @@ export default function ProfileScreen({ route }: any) {
                             <View>
                                 <Text style={styles.tileTitle}>Bộ sưu tập Boss</Text>
                                 <Text style={styles.tileSubtitle}>
-                                    {bossStats
-                                        ? `Đã đoạt được: ${bossStats.unlocked} / ${bossStats.total} nhân vật`
+                                    {hasBossCollections
+                                        ? `Đã đoạt được: ${totalUnlocked} / ${totalBosses} nhân vật`
                                         : 'Các bộ sưu tập nhân vật'}
                                 </Text>
                             </View>
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            {bossStats && (
+                            {hasBossCollections && (
                                 <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: '#FDE68A' }}>
                                     <Text style={{ fontSize: 12, fontWeight: '700', color: '#B45309' }}>
-                                        🏆 {bossStats.unlocked}
+                                        🏆 {totalUnlocked}
                                     </Text>
                                 </View>
                             )}
                             <MaterialIcons name="chevron-right" size={24} color="rgba(93, 64, 55, 0.3)" />
                         </View>
+                    </TouchableOpacity>
+                    {/* Avatar Frames Picker */}
+                    <TouchableOpacity style={styles.clayTile} activeOpacity={0.7} onPress={() => setShowFramePicker(true)}>
+                        <View style={styles.tileLeft}>
+                            <View style={[styles.iconBox, { backgroundColor: '#FCE7F3' }]}>
+                                <Text style={{ fontSize: 22 }}>🖼️</Text>
+                            </View>
+                            <View>
+                                <Text style={styles.tileTitle}>🖼️ Khung Avatar</Text>
+                                <Text style={styles.tileSubtitle}>
+                                    {activeFrameMeta
+                                        ? `Đang đeo: ${activeFrameMeta.name} (${unlockedFrameCount} khung)`
+                                        : `Đã mở khóa: ${unlockedFrameCount} khung`}
+                                </Text>
+                            </View>
+                        </View>
+                        <MaterialIcons name="chevron-right" size={24} color="rgba(93, 64, 55, 0.3)" />
                     </TouchableOpacity>
                     {/* Account Info */}
                     <TouchableOpacity style={styles.clayTile} activeOpacity={0.7} onPress={() => navigation.navigate('EditProfile')}>
@@ -261,12 +308,7 @@ export default function ProfileScreen({ route }: any) {
                     </TouchableOpacity>
                 </View>
 
-                <ProfileSeasonBadge
-                    seasonBadges={user?.seasonBadges ?? []}
-                    unlockedFrames={user?.unlockedAvatarFrames ?? []}
-                    activeFrameId={user?.avatarFrame ?? null}
-                    onFrameChanged={refreshUser}
-                />
+                <ProfileSeasonBadge seasonBadges={user?.seasonBadges ?? []} />
 
                 {/* --- LOGOUT --- */}
                 <TouchableOpacity
@@ -287,6 +329,13 @@ export default function ProfileScreen({ route }: any) {
                 visible={showNotifModal}
                 onClose={() => setShowNotifModal(false)}
             />
+            <AvatarFramePickerModal
+                visible={showFramePicker}
+                avatarUrl={user?.avatar}
+                username={user?.username}
+                onClose={() => setShowFramePicker(false)}
+                onFrameChanged={refreshUser}
+            />
         </View>
     );
 }
@@ -300,12 +349,7 @@ const styles = StyleSheet.create({
     header: { alignItems: 'center', marginBottom: 30 },
     screenTitle: { fontSize: 20, fontWeight: 'bold', color: COLORS.clayText, marginBottom: 20, letterSpacing: -0.5 },
     avatarContainer: { width: 128, height: 128, position: 'relative', marginBottom: 16 },
-    avatarFrame: {
-        width: '100%', height: '100%', borderRadius: 64, backgroundColor: COLORS.warmBg,
-        padding: 6, borderWidth: 6, borderColor: 'rgba(255,255,255,0.4)',
-        shadowColor: '#D29664', shadowOffset: { width: 10, height: 10 }, shadowOpacity: 0.3, shadowRadius: 16, elevation: 10,
-    },
-    avatarGradient: { flex: 1, borderRadius: 60, overflow: 'hidden', padding: 2 },
+    avatarGradient: { width: '100%', height: '100%', borderRadius: 60, overflow: 'hidden', padding: 2 },
     avatarImage: { width: '100%', height: '100%', borderRadius: 60, borderWidth: 4, borderColor: 'rgba(255,255,255,0.2)' },
     uploadingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', borderRadius: 60 },
     cameraBtn: {
@@ -332,6 +376,8 @@ const styles = StyleSheet.create({
     },
     tileTitle: { fontSize: 16, fontWeight: 'bold', color: COLORS.clayText },
     tileSubtitle: { fontSize: 12, fontWeight: '500', color: COLORS.clayText, opacity: 0.5, marginTop: 2 },
+    unreadCountPill: { backgroundColor: '#EF4444', borderRadius: 10, minWidth: 22, height: 20, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+    unreadCountPillText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
     toggleSwitch: {
         width: 44, height: 24, backgroundColor: COLORS.clayAccent2, borderRadius: 12,
         padding: 2, justifyContent: 'center', alignItems: 'flex-end', borderWidth: 1, borderColor: 'rgba(0,0,0,0.05)',

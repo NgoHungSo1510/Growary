@@ -1,4 +1,10 @@
 export { default as SpecialItemModal } from './SpecialItemModal';
 export { default as MysteryBoxModal } from './MysteryBoxModal';
 export { default as ProductFragmentMappingTab } from './ProductFragmentMappingTab';
-export { UserInventoryManagerTab } from './UserInventoryManagerTab';
+export { UserInventoryManagerTab, isImageUrl } from './UserInventoryManagerTab';
+export { UserUnusedVouchersSection } from './UserUnusedVouchersSection';
+export { GrantInventoryModal } from './GrantInventoryModal';
+export { AvatarFrameCirclePreview } from './AvatarFrameCirclePreview';
+export { AvatarFrameModal } from './AvatarFrameModal';
+export { AvatarFrameGrantPanel } from './AvatarFrameGrantPanel';
+export { AvatarFrameWarehouseTab } from './AvatarFrameWarehouseTab';

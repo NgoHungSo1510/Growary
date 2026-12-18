@@ -31,6 +31,7 @@ interface GachaReelProps {
     onSpinRequest: () => Promise<{ wonItem: GachaItem; tierUpgraded?: boolean } | null>;
     onSpinComplete: (wonItem: GachaItem, tierUpgraded?: boolean) => void;
     userTickets: number;
+    isKeyLocked?: boolean;
     containerWidth?: number;
     style?: StyleProp<ViewStyle>;
 }
@@ -42,6 +43,7 @@ export const GachaReel = forwardRef<GachaReelRef, GachaReelProps>(
             onSpinRequest,
             onSpinComplete,
             userTickets,
+            isKeyLocked = false,
             containerWidth = DEFAULT_CONTAINER_WIDTH,
             style,
         },
@@ -139,7 +141,7 @@ export const GachaReel = forwardRef<GachaReelRef, GachaReelProps>(
                         ]}
                     >
                         {strip.map((item, index) => (
-                            <ReelCard key={`${item._id}-${index}`} item={item} />
+                            <ReelCard key={`${item._id}-${index}`} item={item} isKeyLocked={isKeyLocked} />
                         ))}
                     </Animated.View>
 

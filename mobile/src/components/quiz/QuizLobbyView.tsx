@@ -10,9 +10,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { QuizStatusResponse } from '@shared';
 import { COLORS, SHADOWS } from '../../theme';
+import { QuizWeeklyRewardsBanner } from './QuizWeeklyRewardsBanner';
 
 export interface QuizLobbyViewProps {
     status: QuizStatusResponse;
+    inactiveMessage?: string | null;
     isBusy: boolean;
     onStart: () => void;
     onOpenLeaderboard: () => void;
@@ -33,6 +35,7 @@ function formatCountdown(targetDate: string | null): string {
  */
 export const QuizLobbyView: React.FC<QuizLobbyViewProps> = ({
     status,
+    inactiveMessage,
     isBusy,
     onStart,
     onOpenLeaderboard,
@@ -55,7 +58,9 @@ export const QuizLobbyView: React.FC<QuizLobbyViewProps> = ({
         return (
             <View style={styles.emptyContainer}>
                 <MaterialIcons name="event-busy" size={64} color={COLORS.clayAccent2} />
-                <Text style={styles.emptyTitle}>Chưa có sự kiện trắc nghiệm</Text>
+                <Text style={styles.emptyTitle}>
+                    {inactiveMessage || 'Cuộc thi hiện đang tạm dừng hoặc chưa mở'}
+                </Text>
                 <Text style={styles.emptySubtitle}>
                     Vui lòng quay lại sau khi sự kiện mới được kích hoạt!
                 </Text>
@@ -102,6 +107,11 @@ export const QuizLobbyView: React.FC<QuizLobbyViewProps> = ({
                     </View>
                 </View>
             </LinearGradient>
+
+            {/* Weekly Top 1-2-3 Chest Rewards */}
+            {event.weeklyRewards && (
+                <QuizWeeklyRewardsBanner weeklyRewards={event.weeklyRewards} />
+            )}
 
             {/* In-progress Notice */}
             {hasResume && (

@@ -1,4 +1,4 @@
-import type { PassGrantedRewards, PassReward } from '@shared';
+import type { PassGrantedRewards, PassLevelMetrics, PassReward, SeasonPassTier } from '@shared';
 
 export interface SeasonCountdownResult {
     label: string;
@@ -122,5 +122,111 @@ export function getAvatarFrameStyle(frameId?: string | null): AvatarFrameStyleMe
         return { borderColor: '#8B5CF6', label: 'Khung Tinh Anh Mùa 2', badgeIcon: '🔮' };
     }
     return { borderColor: '#EC4899', label: `Khung ${frameId}`, badgeIcon: '✨' };
+}
+
+const DEFAULT_XP_PER_LEVEL = 100;
+const DEFAULT_MAX_LEVEL = 80;
+const OVERCAP_XP_PER_CHEST = 500;
+const OVERCAP_MAX_CHESTS = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Purely derive Battle Pass level metrics from total Pass XP and season tiers.
+ * @param totalPassXp - Accumulated seasonal Pass XP
+ * @param tiers - Optional custom tier definitions with per-level xpRequired
+ * @returns Derived current level, current level XP, next level target, and overcap stats
+ */
+export function recalculatePassMetrics(
+    totalPassXp: number,
+    tiers?: SeasonPassTier[]
+): PassLevelMetrics {
+    const safeXp = Math.max(0, Math.floor(totalPassXp));
+    if (!tiers || tiers.length === 0) {
+        const currentLevel = Math.floor(safeXp / DEFAULT_XP_PER_LEVEL) + 1;
+        const currentLevelXp = safeXp % DEFAULT_XP_PER_LEVEL;
+        const overcapXp = Math.max(0, safeXp - (DEFAULT_MAX_LEVEL - 1) * DEFAULT_XP_PER_LEVEL);
+        return {
+            currentLevel,
+            currentLevelXp,
+            xpForNextLevel: DEFAULT_XP_PER_LEVEL,
+            overcapXp,
+            overflowChestsEarned: Math.min(OVERCAP_MAX_CHESTS, Math.floor(overcapXp / OVERCAP_XP_PER_CHEST)),
+        };
+    }
+
+    const sortedTiers = [...tiers].sort((a, b) => a.level - b.level);
+    let remainingXp = safeXp;
+    let currentLevel = 1;
+    let currentLevelXp = 0;
+    let xpForNextLevel = sortedTiers[0]?.xpRequired ?? DEFAULT_XP_PER_LEVEL;
+
+    for (let i = 0; i < sortedTiers.length; i += 1) {
+        const tier = sortedTiers[i];
+        const req = tier.xpRequired ?? DEFAULT_XP_PER_LEVEL;
+        if (i === sortedTiers.length - 1) {
+            if (remainingXp >= req) {
+                currentLevel = tier.level + 1;
+                currentLevelXp = remainingXp - req;
+                xpForNextLevel = req;
+            } else {
+                currentLevel = tier.level;
+                currentLevelXp = remainingXp;
+                xpForNextLevel = req;
+            }
+            break;
+        }
+        if (remainingXp >= req) {
+            remainingXp -= req;
+            currentLevel = tier.level + 1;
+            xpForNextLevel = sortedTiers[i + 1]?.xpRequired ?? DEFAULT_XP_PER_LEVEL;
+        } else {
+            currentLevel = tier.level;
+            currentLevelXp = remainingXp;
+            xpForNextLevel = req;
+            break;
+        }
+    }
+
+    const totalReqToMax = sortedTiers
+        .slice(0, sortedTiers.length - 1)
+        .reduce((sum, t) => sum + (t.xpRequired ?? DEFAULT_XP_PER_LEVEL), 0);
+    const overcapXp = Math.max(0, safeXp - totalReqToMax);
+    return {
+        currentLevel,
+        currentLevelXp,
+        xpForNextLevel,
+        overcapXp,
+        overflowChestsEarned: Math.min(OVERCAP_MAX_CHESTS, Math.floor(overcapXp / OVERCAP_XP_PER_CHEST)),
+    };
+}
+
+/**
+ * Evaluate whether Seasonal Vault withdrawal is currently unlocked.
+ * @param currentLevel - Current Battle Pass level
+ * @param endDateIso - Season end ISO timestamp
+ * @param options - Optional custom withdrawLevel and lastDays thresholds
+ * @param now - Reference date
+ * @returns Unlock boolean and Vietnamese reason text
+ */
+export function evaluateVaultUnlock(
+    currentLevel: number,
+    endDateIso: string,
+    options?: { withdrawLevel?: number; lastDays?: number },
+    now: Date = new Date()
+): { allowed: boolean; reason: string } {
+    const withdrawLevel = options?.withdrawLevel ?? 60;
+    const lastDays = options?.lastDays ?? 7;
+
+    if (currentLevel >= withdrawLevel) {
+        return { allowed: true, reason: `Đã mở khóa tại Cấp ${withdrawLevel}` };
+    }
+    const msRemaining = new Date(endDateIso).getTime() - now.getTime();
+    if (msRemaining <= lastDays * DAY_MS) {
+        return { allowed: true, reason: `Đã mở khóa trong ${lastDays} ngày cuối mùa` };
+    }
+    return {
+        allowed: false,
+        reason: `Đạt Cấp ${withdrawLevel} hoặc chờ ${lastDays} ngày cuối mùa để rút Két Sắt`,
+    };
 }
 

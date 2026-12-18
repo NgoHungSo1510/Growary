@@ -5,10 +5,12 @@ import {
     MysteryBoxModal,
     ProductFragmentMappingTab,
     UserInventoryManagerTab,
+    AvatarFrameWarehouseTab,
+    isImageUrl,
 } from '../components/warehouse';
 
 export default function SpecialWarehouse() {
-    const [activeTab, setActiveTab] = useState<'items' | 'boxes' | 'inventory' | 'mapping'>('items');
+    const [activeTab, setActiveTab] = useState<'items' | 'boxes' | 'frames' | 'inventory' | 'mapping'>('items');
 
     const [items, setItems] = useState<any[]>([]);
     const [showItemModal, setShowItemModal] = useState(false);
@@ -86,10 +88,11 @@ export default function SpecialWarehouse() {
             </div>
 
             <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
-                {(['items', 'boxes', 'inventory', 'mapping'] as const).map((tab) => {
+                {(['items', 'boxes', 'frames', 'inventory', 'mapping'] as const).map((tab) => {
                     const labels = {
                         items: '💎 Vật Phẩm Đặc Biệt',
                         boxes: '🎁 Mystery Boxes',
+                        frames: '🖼️ Kho Khung',
                         inventory: '👤 Kho User & Cấp Phát / Thu Hồi',
                         mapping: '🔄 Ánh Xạ Mảnh',
                     };
@@ -146,10 +149,12 @@ export default function SpecialWarehouse() {
                                     {items.map(item => (
                                         <tr key={item._id} style={{ borderBottom: '1px solid #334155', color: '#FFF' }}>
                                             <td style={{ padding: 10 }}>
-                                                {item.imageUrl ? (
+                                                {isImageUrl(item.imageUrl) ? (
                                                     <img src={item.imageUrl} alt={item.name} style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 6 }} />
                                                 ) : (
-                                                    <div style={{ width: 40, height: 40, borderRadius: 6, background: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>💎</div>
+                                                    <div style={{ width: 40, height: 40, borderRadius: 6, background: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
+                                                        {item.imageUrl || '💎'}
+                                                    </div>
                                                 )}
                                             </td>
                                             <td style={{ padding: 10, fontWeight: 600 }}>{item.name}</td>
@@ -206,10 +211,12 @@ export default function SpecialWarehouse() {
                                         return (
                                             <tr key={box._id} style={{ borderBottom: '1px solid #334155', color: '#FFF' }}>
                                                 <td style={{ padding: 10 }}>
-                                                    {box.imageUrl ? (
+                                                    {isImageUrl(box.imageUrl) ? (
                                                         <img src={box.imageUrl} alt={box.name} style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 6 }} />
                                                     ) : (
-                                                        <div style={{ width: 40, height: 40, borderRadius: 6, background: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>🎁</div>
+                                                        <div style={{ width: 40, height: 40, borderRadius: 6, background: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
+                                                            {box.imageUrl || '🎁'}
+                                                        </div>
                                                     )}
                                                 </td>
                                                 <td style={{ padding: 10, fontWeight: 600 }}>{box.name}</td>
@@ -231,6 +238,11 @@ export default function SpecialWarehouse() {
                         )}
                     </div>
                 </div>
+            )}
+
+            {/* TAB: AVATAR FRAMES */}
+            {activeTab === 'frames' && (
+                <AvatarFrameWarehouseTab boxes={boxes} />
             )}
 
             {/* TAB: INVENTORY & DIRECT GRANT / REVOKE */}

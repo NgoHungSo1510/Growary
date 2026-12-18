@@ -2,7 +2,15 @@ import { User, MilestoneReward, Voucher } from '../models';
 import { v4 as uuidv4 } from 'uuid';
 import mongoose from 'mongoose';
 import { GrantedRewards } from '../types';
+import { notifyRewardReceived } from '../services/rewardNotificationService';
 
+/**
+ * Checks a user's current streak against configured MilestoneRewards and grants any
+ * unclaimed milestone rewards (coins, gacha tickets, and reward vouchers).
+ *
+ * @param userId - Target user's ObjectId or string identifier
+ * @returns Summary of newly granted milestone rewards (coins, gachaTickets, items, levelUps)
+ */
 export async function checkAndGrantMilestones(userId: string | mongoose.Types.ObjectId): Promise<GrantedRewards> {
     const rewards: GrantedRewards = { coins: 0, gachaTickets: 0, items: [], levelUps: [] };
     const user = await User.findById(userId);
@@ -12,6 +20,7 @@ export async function checkAndGrantMilestones(userId: string | mongoose.Types.Ob
     const milestones = await MilestoneReward.find().populate('rewardItems');
 
     let isModified = false;
+    const claimedNotices: Array<{ title: string; message: string; relatedId: string }> = [];
 
     for (const m of milestones) {
         // Skip if already claimed
@@ -35,9 +44,6 @@ export async function checkAndGrantMilestones(userId: string | mongoose.Types.Ob
 
             // Grant product tickets (vouchers)
             if (m.rewardItems && m.rewardItems.length > 0) {
-                const expiresAt = new Date();
-                expiresAt.setDate(expiresAt.getDate() + 30); // 30 days expiry
-
                 for (const rw of m.rewardItems as any) {
                     await Voucher.create({
                         user: user._id,
@@ -45,7 +51,6 @@ export async function checkAndGrantMilestones(userId: string | mongoose.Types.Ob
                         code: `GIFT-${uuidv4().slice(0, 8).toUpperCase()}`,
                         pointCostSnapshot: 0, // Gifted, costs 0
                         rewardTitleSnapshot: rw.title,
-                        expiresAt,
                     });
 
                     if (rw.stock !== undefined) {
@@ -61,11 +66,19 @@ export async function checkAndGrantMilestones(userId: string | mongoose.Types.Ob
             // Mark as claimed
             user.claimedMilestones.push(m._id as any);
             isModified = true;
+            claimedNotices.push({
+                title: `🏅 Đạt mốc Streak ${m.target} ngày`,
+                message: `Nhận +${m.coins || 0} Xu${m.gachaTickets > 0 ? `, +${m.gachaTickets} Vé Gacha` : ''}${m.rewardItems?.length ? `, +${m.rewardItems.length} vật phẩm` : ''}.`,
+                relatedId: m._id.toString(),
+            });
         }
     }
 
     if (isModified) {
         await user.save();
+        for (const notice of claimedNotices) {
+            await notifyRewardReceived({ userId: user._id.toString(), ...notice });
+        }
     }
     return rewards;
 }

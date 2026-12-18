@@ -1,8 +1,8 @@
 import { Level, Voucher } from '../models';
 import { ILevel } from '../models/Level';
-import { VOUCHER_EXPIRY_DAYS } from '../constants';
 import { v4 as uuidv4 } from 'uuid';
 import { GrantedRewards } from '../types';
+import { notifyRewardReceived } from './rewardNotificationService';
 
 /**
  * Process XP addition and level-up logic.
@@ -38,9 +38,6 @@ export const processLevelUp = async (user: any, addedXp: number): Promise<Grante
                 }
 
                 if (newLvlConfig.rewardItems && newLvlConfig.rewardItems.length > 0) {
-                    const expiresAt = new Date();
-                    expiresAt.setDate(expiresAt.getDate() + VOUCHER_EXPIRY_DAYS);
-
                     for (const rw of newLvlConfig.rewardItems as any) {
                         await Voucher.create({
                             user: user._id,
@@ -48,7 +45,6 @@ export const processLevelUp = async (user: any, addedXp: number): Promise<Grante
                             code: `LVL-${uuidv4().slice(0, 8).toUpperCase()}`,
                             pointCostSnapshot: 0,
                             rewardTitleSnapshot: rw.title,
-                            expiresAt,
                         });
 
                         if (rw.stock !== undefined) {
@@ -65,6 +61,20 @@ export const processLevelUp = async (user: any, addedXp: number): Promise<Grante
             break;
         }
         loops++;
+    }
+
+    if (rewards.levelUps.length > 0 && user._id) {
+        const latestLevel = rewards.levelUps[rewards.levelUps.length - 1];
+        const parts = [
+            rewards.coins > 0 ? `+${rewards.coins} Xu` : '',
+            rewards.gachaTickets > 0 ? `+${rewards.gachaTickets} Vé Gacha` : '',
+            rewards.items.length > 0 ? `+${rewards.items.join(', ')}` : '',
+        ].filter(Boolean);
+        await notifyRewardReceived({
+            userId: String(user._id),
+            title: `⬆️ Lên Cấp ${latestLevel}!`,
+            message: parts.length > 0 ? `Phần thưởng thăng cấp: ${parts.join(', ')}.` : `Chúc mừng bạn đã đạt Cấp ${latestLevel}!`,
+        });
     }
 
     // Caller is responsible for saving user

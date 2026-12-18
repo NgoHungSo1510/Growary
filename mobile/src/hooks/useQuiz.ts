@@ -12,7 +12,13 @@ import {
 import { quizService } from '../services/quizService';
 import { showApiError } from '../utils/errorHandler';
 import { isNetworkOrServerSleepError } from '../services/serverReachability';
-import { getCachedSnapshot, setCachedSnapshot, SNAPSHOT_KEYS } from '../services/offlineSnapshotStore';
+import {
+    getCachedSnapshot,
+    getCachedSnapshotSync,
+    setCachedSnapshot,
+    removeCachedSnapshot,
+    SNAPSHOT_KEYS,
+} from '../services/offlineSnapshotStore';
 import {
     initOfflineQuizSession,
     verifyOfflineAnswer,
@@ -24,6 +30,7 @@ export type QuizPhase = 'loading' | 'lobby' | 'countdown' | 'question' | 'answer
 export interface UseQuizReturn {
     phase: QuizPhase;
     status: QuizStatusResponse | null;
+    inactiveMessage: string | null;
     session: QuizSessionDTO | null;
     currentIndex: number;
     timeLeft: number;
@@ -44,13 +51,17 @@ export interface UseQuizReturn {
 const COUNTDOWN_SECONDS = 3;
 const ANSWER_REVEAL_MS = 3000;
 const DEFAULT_QUESTION_TIME_SEC = 30;
+const QUIZ_INACTIVE_MESSAGE = 'Cuộc thi hiện đang tạm dừng hoặc chưa mở';
 
 /**
  * Custom React Hook managing Quiz state machine, timing, and API orchestration.
+ *
+ * @returns Quiz state, active status message, and action handlers
  */
 export function useQuiz(): UseQuizReturn {
-    const [phase, setPhase] = useState<QuizPhase>('loading');
-    const [status, setStatus] = useState<QuizStatusResponse | null>(null);
+    const initialCachedStatus = getCachedSnapshotSync<QuizStatusResponse>(SNAPSHOT_KEYS.QUIZ_STATUS);
+    const [phase, setPhase] = useState<QuizPhase>(() => (initialCachedStatus ? 'lobby' : 'loading'));
+    const [status, setStatus] = useState<QuizStatusResponse | null>(() => initialCachedStatus);
     const [session, setSession] = useState<QuizSessionDTO | null>(null);
     const [currentIndex, setCurrentIndex] = useState<number>(0);
     const [timeLeft, setTimeLeft] = useState<number>(DEFAULT_QUESTION_TIME_SEC);
@@ -62,6 +73,8 @@ export function useQuiz(): UseQuizReturn {
     const [leaderboard, setLeaderboard] = useState<QuizLeaderboardResponse | null>(null);
     const [isBusy, setIsBusy] = useState<boolean>(false);
 
+    const statusRef = useRef<QuizStatusResponse | null>(initialCachedStatus);
+    statusRef.current = status;
     const isSubmittingRef = useRef<boolean>(false);
     const questionShownAtRef = useRef<number>(Date.now());
     const questionDeadlineRef = useRef<number>(0);
@@ -75,6 +88,7 @@ export function useQuiz(): UseQuizReturn {
         answers: OfflineQuizAttemptSyncPayload['answers'];
         startedAt: string;
         eventId: string;
+        rewardPerCorrect: number;
     } | null>(null);
 
     const clearTimers = useCallback(() => {
@@ -84,37 +98,53 @@ export function useQuiz(): UseQuizReturn {
 
     const fetchStatus = useCallback(async () => {
         try {
-            setIsBusy(true);
             const cachedStatus = await getCachedSnapshot<QuizStatusResponse>(SNAPSHOT_KEYS.QUIZ_STATUS);
-            if (cachedStatus && isMountedRef.current && !status) {
+            if (cachedStatus && isMountedRef.current && !statusRef.current) {
+                statusRef.current = cachedStatus;
                 setStatus(cachedStatus);
                 setPhase('lobby');
             }
+
+            // Refresh status & offline pack in background without blocking the Start button if cached
             const [res, packRes] = await Promise.allSettled([
                 quizService.getStatus(),
                 quizService.getOfflinePack(),
             ]);
+
             if (res.status === 'fulfilled' && isMountedRef.current) {
+                statusRef.current = res.value;
                 setStatus(res.value);
                 setPhase('lobby');
-                await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS, res.value);
+                if (res.value.hasActiveEvent) {
+                    await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS, res.value);
+                } else {
+                    await removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS);
+                }
+            } else if (res.status === 'rejected' && isMountedRef.current) {
+                setPhase('lobby');
+                if (!statusRef.current) {
+                    showApiError(res.reason, 'Không thể tải trạng thái trắc nghiệm');
+                }
             }
+
             if (packRes.status === 'fulfilled') {
-                await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK, packRes.value);
+                if (packRes.value.hasActiveEvent) {
+                    await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK, packRes.value);
+                } else {
+                    await removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK);
+                }
             }
         } catch (error) {
             if (isMountedRef.current) {
                 setPhase('lobby');
-                if (!status) showApiError(error, 'Không thể tải trạng thái trắc nghiệm');
+                if (!statusRef.current) showApiError(error, 'Không thể tải trạng thái trắc nghiệm');
             }
-        } finally {
-            if (isMountedRef.current) setIsBusy(false);
         }
-    }, [status]);
+    }, []);
 
     useEffect(() => {
         isMountedRef.current = true;
-        fetchStatus();
+        void fetchStatus();
         return () => { isMountedRef.current = false; clearTimers(); };
     }, [fetchStatus, clearTimers]);
 
@@ -216,11 +246,20 @@ export function useQuiz(): UseQuizReturn {
                                 answers: offCtx.answers,
                                 packBundle: offCtx.packBundle,
                                 startedAt: offCtx.startedAt,
+                                rewardPerCorrect: offCtx.rewardPerCorrect,
                             });
                             offlineContextRef.current = null;
                         } else {
                             completeRes = await quizService.completeAttempt(currentSession.attemptId);
-                            quizService.getStatus().then((st) => { if (isMountedRef.current) setStatus(st); }).catch(() => undefined);
+                            quizService
+                                .getStatus()
+                                .then((st) => {
+                                    if (isMountedRef.current) setStatus(st);
+                                    if (!st.hasActiveEvent) {
+                                        void removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS);
+                                    }
+                                })
+                                .catch(() => undefined);
                         }
                         if (isMountedRef.current) {
                             setResult(completeRes);
@@ -261,6 +300,10 @@ export function useQuiz(): UseQuizReturn {
                             answers: [],
                             startedAt: new Date().toISOString(),
                             eventId: cachedPack.event?._id || 'offline_event',
+                            rewardPerCorrect:
+                                cachedPack.event?.rewardPerCorrect ??
+                                statusRef.current?.event?.rewardPerCorrect ??
+                                50,
                         };
                     } else {
                         throw netErr;
@@ -324,8 +367,10 @@ export function useQuiz(): UseQuizReturn {
         }
     }, [status?.event?._id]);
 
+    const inactiveMessage = status && !status.hasActiveEvent ? QUIZ_INACTIVE_MESSAGE : null;
+
     return {
-        phase, status, session, currentIndex, timeLeft, countdown,
+        phase, status, inactiveMessage, session, currentIndex, timeLeft, countdown,
         selectedIndex, lastAnswer, streakCount, result, leaderboard,
         isBusy, start, answer, backToLobby, loadLeaderboard,
     };
