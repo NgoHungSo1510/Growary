@@ -6,8 +6,10 @@ interface QuizWeeklyConfigBarProps {
   loading?: boolean;
   savingConfig: boolean;
   creatingWeekly: boolean;
+  scheduling3Months?: boolean;
   onUpdateConfig: (next: QuizWeeklyAutoConfigDTO) => Promise<boolean>;
   onCreateWeekly: () => Promise<void>;
+  onSchedule3Months?: () => Promise<void>;
 }
 
 type ConfigNumField = 'defaultAttemptsPerDay' | 'defaultQuestionsPerAttempt' | 'defaultRewardPerCorrect';
@@ -47,8 +49,10 @@ export const QuizWeeklyConfigBar: React.FC<QuizWeeklyConfigBarProps> = ({
   loading = false,
   savingConfig,
   creatingWeekly,
+  scheduling3Months = false,
   onUpdateConfig,
   onCreateWeekly,
+  onSchedule3Months,
 }) => {
   const [draft, setDraft] = useState<ConfigDraft>(() => toDraft(config));
 
@@ -128,14 +132,26 @@ export const QuizWeeklyConfigBar: React.FC<QuizWeeklyConfigBarProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="btn btn--primary"
-          disabled={loading || creatingWeekly}
-          onClick={() => void onCreateWeekly()}
-        >
-          {creatingWeekly ? '⏳ Đang tạo tuần...' : '📅 Tạo nhanh Cuộc thi Tuần này'}
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={loading || creatingWeekly || scheduling3Months}
+            onClick={() => void onCreateWeekly()}
+          >
+            {creatingWeekly ? '⏳ Đang tạo tuần...' : '📅 Tạo nhanh Cuộc thi Tuần này'}
+          </button>
+          {onSchedule3Months && (
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={loading || creatingWeekly || scheduling3Months}
+              onClick={() => void onSchedule3Months()}
+            >
+              {scheduling3Months ? '⏳ Đang lên lịch...' : '🗓️ Lên lịch 3 Tháng (12 Tuần)'}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

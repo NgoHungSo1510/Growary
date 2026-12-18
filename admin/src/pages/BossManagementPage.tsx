@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
+import { AvatarFrameDTO } from '@shared';
 import { adminApi } from '../services/api';
+import { avatarFrameAdminService } from '../services/avatarFrameAdminService';
 import BossCollectionManagement from '../components/BossCollectionManagement';
 import BossFormModal from '../components/boss/BossFormModal';
 import { MiniGameConfigModal } from '../components/boss/MiniGameConfigModal';
@@ -9,6 +11,7 @@ export default function BossManagementPage() {
     const [weeks, setWeeks] = useState<any[]>([]);
     const [collections, setCollections] = useState<any[]>([]);
     const [mysteryBoxes, setMysteryBoxes] = useState<any[]>([]);
+    const [avatarFrames, setAvatarFrames] = useState<AvatarFrameDTO[]>([]);
     const [showCreate, setShowCreate] = useState(false);
     const [showMinigamesModal, setShowMinigamesModal] = useState(false);
     const [editEvent, setEditEvent] = useState<any | null>(null);
@@ -20,16 +23,18 @@ export default function BossManagementPage() {
 
     const fetchEvents = async () => {
         try {
-            const [evRes, weekRes, colRes, boxRes] = await Promise.all([
+            const [evRes, weekRes, colRes, boxRes, frameRes] = await Promise.all([
                 adminApi.get<{ events: any[] }>('/admin/boss'),
                 adminApi.get<{ weeks: any[] }>('/admin/boss-weekly-history'),
                 adminApi.get<{ collections: any[] }>('/admin/boss-collections'),
-                adminApi.getMysteryBoxes()
+                adminApi.getMysteryBoxes(),
+                avatarFrameAdminService.listFrames().catch(() => ({ frames: [] as AvatarFrameDTO[] })),
             ]);
             setEvents(evRes.events || []);
             setWeeks(weekRes.weeks || []);
             setCollections(colRes.collections || []);
             setMysteryBoxes(boxRes.boxes || []);
+            setAvatarFrames((frameRes.frames || []).filter((f) => f.sourcePool === 'event' || f.sourcePool === 'season_pass'));
         } catch (error) {
             console.error('Failed to fetch boss data', error);
         }
@@ -276,6 +281,7 @@ export default function BossManagementPage() {
             <BossCollectionManagement
                 collections={collections}
                 events={events}
+                availableFrames={avatarFrames}
                 onRefreshData={fetchEvents}
                 onEditBoss={(ev) => {
                     setEditEvent(ev);

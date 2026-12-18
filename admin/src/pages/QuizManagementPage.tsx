@@ -119,8 +119,10 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
             loading={quiz.loadingMeta}
             savingConfig={quiz.savingConfig}
             creatingWeekly={quiz.creatingWeekly}
+            scheduling3Months={quiz.scheduling3Months}
             onUpdateConfig={quiz.updateWeeklyConfig}
             onCreateWeekly={quiz.createWeeklyEvent}
+            onSchedule3Months={quiz.scheduleThreeMonths}
           />
           <QuizEventsTable
             events={quiz.events}

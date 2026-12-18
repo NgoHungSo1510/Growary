@@ -7,6 +7,7 @@ import {
     QuizTopicDTO,
     QuizQuestionAdminDTO,
     QuizWeeklyAutoConfigDTO,
+    QuizScheduleThreeMonthsResponseDTO,
 } from '@shared';
 
 export interface QuizEventStatsDTO {
@@ -232,6 +233,23 @@ export const quizService = {
      */
     async createWeeklyEvent(): Promise<{ event: QuizEventDTO }> {
         return httpClient.post<{ event: QuizEventDTO }>('/admin/quiz/events/create-weekly');
+    },
+
+    /**
+     * Schedules up to 12 consecutive weekly quiz contests (3 months, 3 attempts/day) idempotently.
+     *
+     * @param payload Optional startDate and override questionsPerAttempt / rewardPerCorrect
+     * @returns Created and skipped weeks summary with created events
+     */
+    async scheduleThreeMonthQuiz(payload?: {
+        startDate?: string;
+        questionsPerAttempt?: number;
+        rewardPerCorrect?: number;
+    }): Promise<QuizScheduleThreeMonthsResponseDTO> {
+        return httpClient.post<QuizScheduleThreeMonthsResponseDTO>(
+            '/admin/quiz/events/schedule-3-months',
+            payload ?? {}
+        );
     },
 
     /**

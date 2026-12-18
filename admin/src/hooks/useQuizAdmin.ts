@@ -42,6 +42,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
   const [creatingWeekly, setCreatingWeekly] = useState(false);
+  const [scheduling3Months, setScheduling3Months] = useState(false);
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -187,6 +188,19 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
       setNotice({ type: 'error', text: getQuizErrorMsg(err, 'Không thể tạo cuộc thi tuần') });
     } finally {
       setCreatingWeekly(false);
+    }
+  };
+
+  const scheduleThreeMonths = async () => {
+    try {
+      setScheduling3Months(true);
+      const res = await quizService.scheduleThreeMonthQuiz();
+      setNotice({ type: 'success', text: `Đã lên lịch ${res.createdCount} tuần Quiz mới (bỏ qua ${res.skippedCount} tuần đã tồn tại).` });
+      await fetchMeta();
+    } catch (err: unknown) {
+      setNotice({ type: 'error', text: getQuizErrorMsg(err, 'Không thể lên lịch chuỗi Quiz 3 tháng') });
+    } finally {
+      setScheduling3Months(false);
     }
   };
 
@@ -359,7 +373,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
   };
 
   return {
-    events, topics, mysteryBoxes, weeklyConfig, loadingMeta, savingConfig, creatingWeekly, busyEventId,
+    events, topics, mysteryBoxes, weeklyConfig, loadingMeta, savingConfig, creatingWeekly, scheduling3Months, busyEventId,
     notice, setNotice, modalError, editEvent, setEditEvent, showEventModal, openEventModal, closeEventModal,
     editTopic, setEditTopic, showTopicModal, openTopicModal, closeTopicModal,
     questions, filterTopicId, setFilterTopicId, filterDifficulty, setFilterDifficulty,
@@ -367,7 +381,7 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
     questionTotal, questionTotalPages, loadingQuestions, editQuestion, setEditQuestion,
     showQuestionModal, openQuestionModal, closeQuestionModal, stats, statsEventId,
     confirmState, setConfirmState, confirmLoading, executeConfirm,
-    updateWeeklyConfig, createWeeklyEvent, saveEvent, requestStatusAction,
+    updateWeeklyConfig, createWeeklyEvent, scheduleThreeMonths, saveEvent, requestStatusAction,
     requestDistributeRewards, requestDeleteEvent, saveTopic, saveQuestion,
     requestDeleteQuestion, loadStats,
   };

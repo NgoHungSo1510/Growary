@@ -13,5 +13,6 @@ export * from './approvalService';
 export * from './notificationService';
 export * from './gachaAdminService';
 export * from './avatarFrameAdminService';
+export * from './weeklyRewardPoolService';
 
 

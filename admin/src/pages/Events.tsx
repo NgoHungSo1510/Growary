@@ -4,10 +4,11 @@ import GachaManagement from './GachaManagement';
 import CollectionManagementPage from './CollectionManagementPage';
 import SeasonPassManagement from './SeasonPassManagement';
 import QuizManagementPage from './QuizManagementPage';
+import WeeklyRewardPoolTab from '../components/events/WeeklyRewardPoolTab';
 
-type EventTabKey = 'boss' | 'battlepass' | 'quiz' | 'gacha' | 'collection';
+type EventTabKey = 'boss' | 'battlepass' | 'quiz' | 'gacha' | 'collection' | 'reward-pool';
 
-const validTabs: EventTabKey[] = ['boss', 'battlepass', 'quiz', 'gacha', 'collection'];
+const validTabs: EventTabKey[] = ['boss', 'battlepass', 'quiz', 'gacha', 'collection', 'reward-pool'];
 
 const normalizeTab = (raw: string | null): EventTabKey => {
     if (!raw) return 'boss';
@@ -38,6 +39,7 @@ export default function Events() {
                     { key: 'quiz' as const, label: '🧠 Quiz & Minigame' },
                     { key: 'gacha' as const, label: '🎡 Vòng Quay (Concept 3)' },
                     { key: 'collection' as const, label: '📚 Bộ Sưu Tập (Concept 4)' },
+                    { key: 'reward-pool' as const, label: '🏆 Kho Thưởng Tuần' },
                 ].map(tab => (
                     <button
                         key={tab.key}
@@ -63,6 +65,7 @@ export default function Events() {
             {activeTab === 'quiz' && <QuizManagementPage embedded={true} />}
             {activeTab === 'gacha' && <GachaManagement />}
             {activeTab === 'collection' && <CollectionManagementPage />}
+            {activeTab === 'reward-pool' && <WeeklyRewardPoolTab />}
         </div>
     );
 }

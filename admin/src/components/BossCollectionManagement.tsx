@@ -1,11 +1,15 @@
 import { useState, useEffect } from 'react';
+import { AvatarFrameDTO } from '@shared';
 import { adminApi } from '../services/api';
+import { avatarFrameAdminService } from '../services/avatarFrameAdminService';
 import { BossCollectionDTO, BossEvent } from '../types';
 import { CollectionCharacterManager } from './boss/CollectionCharacterManager';
+import { AvatarFrameCirclePreview } from './warehouse/AvatarFrameCirclePreview';
 
 interface BossCollectionManagementProps {
     collections?: BossCollectionDTO[];
     events?: BossEvent[];
+    availableFrames?: AvatarFrameDTO[];
     onEditBoss?: (boss: BossEvent) => void;
     onCreateBossInCollection?: (collection: BossCollectionDTO) => void;
     onRefreshData?: () => Promise<void> | void;
@@ -14,11 +18,13 @@ interface BossCollectionManagementProps {
 export default function BossCollectionManagement({
     collections: propCollections,
     events = [],
+    availableFrames,
     onEditBoss,
     onCreateBossInCollection,
     onRefreshData,
 }: BossCollectionManagementProps) {
     const [collections, setCollections] = useState<BossCollectionDTO[]>(propCollections || []);
+    const [frames, setFrames] = useState<AvatarFrameDTO[]>(availableFrames || []);
     const [editCol, setEditCol] = useState<Partial<BossCollectionDTO> | null>(null);
     const [showModal, setShowModal] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
@@ -28,6 +34,17 @@ export default function BossCollectionManagement({
             setCollections(propCollections);
         }
     }, [propCollections]);
+
+    useEffect(() => {
+        if (availableFrames) {
+            setFrames(availableFrames);
+            return;
+        }
+        avatarFrameAdminService
+            .listFrames()
+            .then((res) => setFrames((res.frames || []).filter((f) => f.sourcePool === 'event' || f.sourcePool === 'season_pass')))
+            .catch(() => {});
+    }, [availableFrames]);
 
     const fetchCollections = async () => {
         try {
@@ -63,10 +80,14 @@ export default function BossCollectionManagement({
 
         try {
             setIsLoading(true);
+            const payload = {
+                ...editCol,
+                rewardFrameId: editCol.rewardFrameId?.trim() || null,
+            };
             if (editCol._id) {
-                await adminApi.put(`/admin/boss-collections/${editCol._id}`, editCol);
+                await adminApi.put(`/admin/boss-collections/${editCol._id}`, payload);
             } else {
-                await adminApi.post('/admin/boss-collections', editCol);
+                await adminApi.post('/admin/boss-collections', payload);
             }
             setShowModal(false);
             setEditCol(null);
@@ -139,9 +160,14 @@ export default function BossCollectionManagement({
                             <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 12, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                                 {col.description || 'Chưa có mô tả'}
                             </p>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, fontSize: 13, background: 'var(--bg)', padding: '8px 12px', borderRadius: 8 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, fontSize: 13, background: 'var(--bg)', padding: '8px 12px', borderRadius: 8, gap: 6, flexWrap: 'wrap' }}>
                                 <span>Nhân vật: <strong>{actualCount}</strong></span>
                                 <span>Thưởng: <strong>{col.bonusTickets}🎫</strong></span>
+                                {col.rewardFrameId && (
+                                    <span className="badge badge--info" style={{ fontSize: 11 }}>
+                                        🖼️ {frames.find((f) => f.frameId === col.rewardFrameId)?.name || col.rewardFrameId}
+                                    </span>
+                                )}
                                 <button
                                     type="button"
                                     className="btn btn--secondary btn--sm"
@@ -233,6 +259,42 @@ export default function BossCollectionManagement({
                                     rows={3} 
                                     placeholder="Hiển thị khi thu thập đủ các nhân vật trong bộ..."
                                 />
+                            </div>
+
+                            <div className="form-group">
+                                <label>🖼️ Khung Avatar thưởng (Pool Sự Kiện / Sổ Mùa — tùy chọn)</label>
+                                <select
+                                    value={editCol?.rewardFrameId || ''}
+                                    onChange={e => setEditCol({ ...editCol, rewardFrameId: e.target.value || null })}
+                                >
+                                    <option value="">-- Không gắn khung avatar --</option>
+                                    {(['event', 'season_pass'] as const).map((pool) => {
+                                        const group = frames.filter((f) => f.sourcePool === pool);
+                                        if (group.length === 0) return null;
+                                        return (
+                                            <optgroup key={pool} label={pool === 'event' ? 'Khung Sự Kiện (event)' : 'Khung Sổ Mùa (season_pass)'}>
+                                                {group.map((f) => (
+                                                    <option key={f.frameId} value={f.frameId}>
+                                                        {f.name} [{f.rarity}] ({f.frameId})
+                                                    </option>
+                                                ))}
+                                            </optgroup>
+                                        );
+                                    })}
+                                </select>
+                                {(() => {
+                                    const picked = frames.find((f) => f.frameId === editCol?.rewardFrameId) ?? editCol?.rewardFrame;
+                                    if (!picked) return null;
+                                    return (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, padding: 8, borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                                            <AvatarFrameCirclePreview visualMode={picked.visualMode} colors={picked.colors} animationType={picked.animationType} badgeIcon={picked.badgeIcon} size={40} />
+                                            <div style={{ fontSize: 12 }}>
+                                                <strong>{picked.name}</strong>
+                                                <div style={{ color: 'var(--text-secondary)' }}>{picked.rarity.toUpperCase()} • {picked.sourcePool} • <code>{picked.frameId}</code></div>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
                             </div>
 
                             <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
