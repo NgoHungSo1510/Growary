@@ -4,6 +4,8 @@ import Constants from 'expo-constants';
 import { DailyPlan, GrantedRewards } from '../types';
 import type {
     AccountNotificationItem,
+    AvatarFrameDTO,
+    AvatarFrameDuplicateConfigDTO,
     BossCollectionWithProgress,
     EquipAvatarFramePayload,
     PassTrackType,
@@ -507,6 +509,27 @@ class ApiService {
 
     async equipPassAvatarFrame(payload: EquipAvatarFramePayload): Promise<{ avatarFrame: string | null }> {
         const response = await this.api.post<{ avatarFrame: string | null }>('/season-pass/equip-frame', payload);
+        return response.data;
+    }
+
+    // ============ AVATAR FRAMES ============
+    async getAvatarFrames(): Promise<{
+        frames: AvatarFrameDTO[];
+        unlockedFrameIds: string[];
+        equippedFrameId: string | null;
+        duplicateConfig: AvatarFrameDuplicateConfigDTO;
+    }> {
+        const response = await this.api.get<{
+            frames: AvatarFrameDTO[];
+            unlockedFrameIds: string[];
+            equippedFrameId: string | null;
+            duplicateConfig: AvatarFrameDuplicateConfigDTO;
+        }>('/avatar-frames');
+        return response.data;
+    }
+
+    async equipAvatarFrame(frameId: string | null): Promise<{ avatarFrame: string | null }> {
+        const response = await this.api.post<{ avatarFrame: string | null }>('/avatar-frames/equip', { frameId });
         return response.data;
     }
 

@@ -1,17 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     View,
     Text,
     StyleSheet,
     TouchableOpacity,
     ActivityIndicator,
+    Image,
     StyleProp,
     ViewStyle,
 } from 'react-native';
-import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { GachaLeaderboardResponse, GachaLeaderboardEntry, GachaItemRarity } from '@shared';
+import { GachaLeaderboardResponse, GachaItemRarity } from '@shared';
 import { COLORS } from '../../theme';
+import { ensureAvatarFrameCatalog } from '../../utils/avatarFrameMeta';
+import { AvatarFrameRing } from '../common/AvatarFrameRing';
 import { RARITY_THEMES } from './ReelCard';
 import CommunityHonorFeed from './CommunityHonorFeed';
 
@@ -29,6 +32,10 @@ export const GachaLeaderboard: React.FC<GachaLeaderboardProps> = ({
     style,
 }) => {
     const [selectedTab, setSelectedTab] = useState<'current' | 'hallOfFame'>('current');
+
+    useEffect(() => {
+        void ensureAvatarFrameCatalog();
+    }, []);
 
     const topUsers = leaderboard?.currentWeek?.topUsers || [];
     const currentUser = leaderboard?.currentWeek?.currentUser;
@@ -62,6 +69,20 @@ export const GachaLeaderboard: React.FC<GachaLeaderboardProps> = ({
             </View>
         );
     };
+
+    const renderAvatar = (avatarUrl?: string, username?: string, avatarFrame?: string | null) => (
+        <View style={styles.avatarWrap}>
+            <AvatarFrameRing frameId={avatarFrame} size={38} ringWidth={3} hideBadge>
+                {avatarUrl ? (
+                    <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
+                ) : (
+                    <View style={styles.avatarFallback}>
+                        <Text style={styles.avatarInitial}>{(username || '?').charAt(0).toUpperCase()}</Text>
+                    </View>
+                )}
+            </AvatarFrameRing>
+        </View>
+    );
 
     const renderRarityTag = (rarity: GachaItemRarity) => {
         const theme = RARITY_THEMES[rarity] || RARITY_THEMES.normal;
@@ -128,6 +149,7 @@ export const GachaLeaderboard: React.FC<GachaLeaderboardProps> = ({
                             >
                                 <View style={styles.row}>
                                     {renderRankBadge(currentUser.rank)}
+                                    {renderAvatar(currentUser.avatarUrl, currentUser.username, currentUser.avatarFrame)}
                                     <View style={styles.userInfo}>
                                         <Text style={styles.currentUserName}>Hạng Của Bạn</Text>
                                         <Text style={styles.userSub}>
@@ -151,6 +173,7 @@ export const GachaLeaderboard: React.FC<GachaLeaderboardProps> = ({
                             <View key={user.userId || user.rank} style={styles.userRow}>
                                 <View style={styles.row}>
                                     {renderRankBadge(user.rank)}
+                                    {renderAvatar(user.avatarUrl, user.username, user.avatarFrame)}
                                     <View style={styles.userInfo}>
                                         <Text style={styles.userName} numberOfLines={1}>
                                             {user.username}
@@ -278,6 +301,25 @@ const styles = StyleSheet.create({
     },
     userInfo: {
         flex: 1,
+    },
+    avatarWrap: {
+        marginRight: 10,
+    },
+    avatarImg: {
+        width: '100%',
+        height: '100%',
+    },
+    avatarFallback: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: COLORS.clayAccent1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    avatarInitial: {
+        color: '#FFFFFF',
+        fontSize: 13,
+        fontWeight: '800',
     },
     userName: {
         fontSize: 13,

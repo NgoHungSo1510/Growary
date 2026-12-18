@@ -5,11 +5,12 @@ import {
     MysteryBoxModal,
     ProductFragmentMappingTab,
     UserInventoryManagerTab,
+    AvatarFrameWarehouseTab,
     isImageUrl,
 } from '../components/warehouse';
 
 export default function SpecialWarehouse() {
-    const [activeTab, setActiveTab] = useState<'items' | 'boxes' | 'inventory' | 'mapping'>('items');
+    const [activeTab, setActiveTab] = useState<'items' | 'boxes' | 'frames' | 'inventory' | 'mapping'>('items');
 
     const [items, setItems] = useState<any[]>([]);
     const [showItemModal, setShowItemModal] = useState(false);
@@ -87,10 +88,11 @@ export default function SpecialWarehouse() {
             </div>
 
             <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
-                {(['items', 'boxes', 'inventory', 'mapping'] as const).map((tab) => {
+                {(['items', 'boxes', 'frames', 'inventory', 'mapping'] as const).map((tab) => {
                     const labels = {
                         items: '💎 Vật Phẩm Đặc Biệt',
                         boxes: '🎁 Mystery Boxes',
+                        frames: '🖼️ Kho Khung',
                         inventory: '👤 Kho User & Cấp Phát / Thu Hồi',
                         mapping: '🔄 Ánh Xạ Mảnh',
                     };
@@ -236,6 +238,11 @@ export default function SpecialWarehouse() {
                         )}
                     </div>
                 </div>
+            )}
+
+            {/* TAB: AVATAR FRAMES */}
+            {activeTab === 'frames' && (
+                <AvatarFrameWarehouseTab boxes={boxes} />
             )}
 
             {/* TAB: INVENTORY & DIRECT GRANT / REVOKE */}

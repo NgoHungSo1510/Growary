@@ -7,6 +7,7 @@ import { COLORS, FONT_SIZES } from '../theme';
 import LevelTimelineModal from './LevelTimelineModal';
 import LevelUpModal from './LevelUpModal';
 import { GlobalSyncStatusBar } from './GlobalSyncStatusBar';
+import { AvatarFrameRing } from './common/AvatarFrameRing';
 import { useUnreadNotifications } from '../hooks';
 import { apiService } from '../services/api';
 import {
@@ -114,7 +115,7 @@ const ClayHeader: React.FC<ClayHeaderProps> = ({
                     onPress={() => setShowTimeline(true)}
                 >
                     <View style={styles.avatarWrapper}>
-                        <View style={styles.avatarOuterRing}>
+                        <AvatarFrameRing frameId={user?.avatarFrame} size={64} ringWidth={4} hideBadge>
                             <LinearGradient
                                 colors={[COLORS.clayAccent1, COLORS.clayAccent2]}
                                 style={styles.avatarGradient}
@@ -125,7 +126,7 @@ const ClayHeader: React.FC<ClayHeaderProps> = ({
                                     resizeMode="cover"
                                 />
                             </LinearGradient>
-                        </View>
+                        </AvatarFrameRing>
                         <View style={styles.levelBadge}>
                             <Text style={styles.levelText}>LVL {userLevel}</Text>
                         </View>
@@ -209,11 +210,7 @@ const styles = StyleSheet.create({
     },
     mailBadgeText: { color: '#FFF', fontSize: 9, fontWeight: 'bold' },
     avatarWrapper: { position: 'relative', marginRight: 16 },
-    avatarOuterRing: {
-        width: 64, height: 64, borderRadius: 32, padding: 4, backgroundColor: COLORS.warmBg, borderWidth: 2, borderColor: 'rgba(251, 155, 143, 0.3)',
-        shadowColor: '#A68A64', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 0.3, shadowRadius: 5, elevation: 6,
-    },
-    avatarGradient: { flex: 1, borderRadius: 30, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+    avatarGradient: { width: '100%', height: '100%', borderRadius: 30, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
     avatarImage: { width: '100%', height: '100%' },
     levelBadge: {
         position: 'absolute', bottom: -4, right: -4, backgroundColor: COLORS.clayAccent1, paddingHorizontal: 6, paddingVertical: 2,

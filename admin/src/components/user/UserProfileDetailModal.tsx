@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { AdminUserProfileDetailDTO } from '@shared';
+import type { AdminUserProfileDetailDTO, AvatarFrameDTO } from '@shared';
 import { userService } from '../../services/userService';
+import { avatarFrameAdminService } from '../../services/avatarFrameAdminService';
 import { ProfileSectionKey, UserProfileSectionTabs } from './UserProfileSectionTabs';
 
 interface UserProfileDetailModalProps {
@@ -24,13 +25,21 @@ export function UserProfileDetailModal({ userId, onClose, onDataChanged }: UserP
     const [activeSection, setActiveSection] = useState<ProfileSectionKey>('shopVip');
     const [pointAdjust, setPointAdjust] = useState(0);
     const [adjusting, setAdjusting] = useState(false);
+    const [catalogFrames, setCatalogFrames] = useState<AvatarFrameDTO[]>([]);
+    const [grantFrameId, setGrantFrameId] = useState('');
+    const [frameBusy, setFrameBusy] = useState(false);
 
     const loadProfile = useCallback(async () => {
         setLoading(true);
         setError('');
         try {
-            const data = await userService.getUserProfileDetail(userId);
+            const [data, frameRes] = await Promise.all([
+                userService.getUserProfileDetail(userId),
+                avatarFrameAdminService.listFrames().catch(() => ({ frames: [] as AvatarFrameDTO[] })),
+            ]);
             setProfile(data);
+            setCatalogFrames(frameRes.frames);
+            setGrantFrameId((prev) => prev || frameRes.frames[0]?.frameId || '');
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Không thể tải hồ sơ người chơi');
         } finally {
@@ -54,6 +63,25 @@ export function UserProfileDetailModal({ userId, onClose, onDataChanged }: UserP
             setError(err instanceof Error ? err.message : 'Điều chỉnh điểm thất bại');
         } finally {
             setAdjusting(false);
+        }
+    };
+
+    const handleFrameAction = async (action: 'grant' | 'revoke', targetFrameId: string) => {
+        if (!user || !targetFrameId || frameBusy) return;
+        setFrameBusy(true);
+        setError('');
+        try {
+            if (action === 'grant') {
+                await avatarFrameAdminService.grantFrame({ userIdOrEmail: user.email || userId, frameId: targetFrameId });
+            } else {
+                await avatarFrameAdminService.revokeFrame({ userIdOrEmail: user.email || userId, frameId: targetFrameId });
+            }
+            await loadProfile();
+            onDataChanged();
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Thao tác khung avatar thất bại');
+        } finally {
+            setFrameBusy(false);
         }
     };
 
@@ -116,6 +144,38 @@ export function UserProfileDetailModal({ userId, onClose, onDataChanged }: UserP
                                 <div className="card" style={{ background: 'var(--content-bg)' }}><div className="card__body" style={{ textAlign: 'center', padding: 10 }}><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>⭐ XP hiện tại</div><div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent)' }}>{user.xp.toLocaleString()}</div></div></div>
                                 <div className="card" style={{ background: 'var(--content-bg)' }}><div className="card__body" style={{ textAlign: 'center', padding: 10 }}><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>🏆 Tổng XP</div><div style={{ fontSize: 20, fontWeight: 800 }}>{user.totalPointsEarned.toLocaleString()}</div></div></div>
                                 <div className="card" style={{ background: 'var(--content-bg)' }}><div className="card__body" style={{ textAlign: 'center', padding: 10 }}><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>🎟️ Vé Gacha</div><div style={{ fontSize: 20, fontWeight: 800, color: '#10b981' }}>{user.gachaTickets || 0}</div></div></div>
+                            </div>
+
+                            <div style={{ padding: 12, borderRadius: 10, background: 'var(--content-bg)', border: '1px solid var(--card-border)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                                    <strong style={{ fontSize: 13 }}>🖼️ Khung Avatar đã mở khóa ({user.unlockedAvatarFrames?.length ?? 0})</strong>
+                                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                        <select value={grantFrameId} onChange={(e) => setGrantFrameId(e.target.value)} style={{ maxWidth: 260, padding: '4px 8px', fontSize: 12 }}>
+                                            {catalogFrames.map((f) => (
+                                                <option key={f.frameId} value={f.frameId}>{f.name} ({f.rarity})</option>
+                                            ))}
+                                        </select>
+                                        <button className="btn btn--success btn--sm" disabled={frameBusy || !grantFrameId} onClick={() => void handleFrameAction('grant', grantFrameId)}>
+                                            {frameBusy ? '...' : '+ Cấp khung'}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                    {(user.unlockedAvatarFrames || []).length === 0 ? (
+                                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Chưa sở hữu khung avatar nào.</span>
+                                    ) : (
+                                        (user.unlockedAvatarFrames || []).map((fid) => {
+                                            const meta = catalogFrames.find((f) => f.frameId === fid);
+                                            const isEquipped = user.avatarFrame === fid;
+                                            return (
+                                                <span key={fid} className={`badge ${isEquipped ? 'badge--warning' : 'badge--info'}`} style={{ gap: 6 }}>
+                                                    {isEquipped ? '⭐ ' : ''}{meta?.name || fid}
+                                                    <button type="button" disabled={frameBusy} onClick={() => void handleFrameAction('revoke', fid)} style={{ background: 'transparent', color: '#991B1B', fontWeight: 800, fontSize: 11, padding: 0 }}>✕</button>
+                                                </span>
+                                            );
+                                        })
+                                    )}
+                                </div>
                             </div>
 
                             {/* Thanh nút chuyển 5 nhóm còn lại (2..6) */}

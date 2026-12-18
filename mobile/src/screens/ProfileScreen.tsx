@@ -25,8 +25,10 @@ import { COLORS, FONT_SIZES, SHADOWS } from '../theme';
 import { VipMiniCard } from '../components/VipMiniCard';
 import { VipDetailSection } from '../components/profile/VipDetailSection';
 import { NotificationDiagnosticsModal } from '../components/profile/NotificationDiagnosticsModal';
+import { AvatarFramePickerModal } from '../components/profile/AvatarFramePickerModal';
+import { AvatarFrameRing } from '../components/common/AvatarFrameRing';
 import { ProfileSeasonBadge } from '../components/seasonPass';
-import { getAvatarFrameStyle } from '../utils/seasonPassHelpers';
+import { ensureAvatarFrameCatalog, resolveAvatarFrameMeta } from '../utils/avatarFrameMeta';
 import { VipStatusResponse } from '../types';
 
 const { width, height } = Dimensions.get('window');
@@ -43,6 +45,7 @@ export default function ProfileScreen({ route }: any) {
     const navigation = useNavigation<any>();
     const [isUploading, setIsUploading] = useState(false);
     const [showNotifModal, setShowNotifModal] = useState(false);
+    const [showFramePicker, setShowFramePicker] = useState(false);
     const [vipResponse, setVipResponse] = useState<VipStatusResponse | null>(null);
     const hasBossCollections = collections.length > 0 || totalBosses > 0;
     const level = user?.level || 1;
@@ -60,6 +63,7 @@ export default function ProfileScreen({ route }: any) {
                 .catch(console.error);
             void refreshUnreadCount();
             void refreshBossCollections(true);
+            void ensureAvatarFrameCatalog();
 
             return () => {
                 isActive = false;
@@ -104,7 +108,8 @@ export default function ProfileScreen({ route }: any) {
         }
     };
 
-    const activeFrame = getAvatarFrameStyle(user?.avatarFrame);
+    const activeFrameMeta = resolveAvatarFrameMeta(user?.avatarFrame);
+    const unlockedFrameCount = user?.unlockedAvatarFrames?.length ?? 0;
 
     return (
         <View style={styles.container}>
@@ -124,12 +129,7 @@ export default function ProfileScreen({ route }: any) {
 
                     {/* Avatar */}
                     <View style={styles.avatarContainer}>
-                        <View
-                            style={[
-                                styles.avatarFrame,
-                                activeFrame && { borderColor: activeFrame.borderColor },
-                            ]}
-                        >
+                        <AvatarFrameRing frameId={user?.avatarFrame} size={128} ringWidth={7}>
                             <LinearGradient
                                 colors={[COLORS.clayAccent1, COLORS.clayAccent2]}
                                 style={styles.avatarGradient}
@@ -146,7 +146,7 @@ export default function ProfileScreen({ route }: any) {
                                     </View>
                                 )}
                             </LinearGradient>
-                        </View>
+                        </AvatarFrameRing>
 
                         <TouchableOpacity style={styles.cameraBtn} onPress={handlePickImage} disabled={isUploading}>
                             <MaterialIcons name="photo-camera" size={20} color={COLORS.clayAccent2} />
@@ -226,6 +226,23 @@ export default function ProfileScreen({ route }: any) {
                             <MaterialIcons name="chevron-right" size={24} color="rgba(93, 64, 55, 0.3)" />
                         </View>
                     </TouchableOpacity>
+                    {/* Avatar Frames Picker */}
+                    <TouchableOpacity style={styles.clayTile} activeOpacity={0.7} onPress={() => setShowFramePicker(true)}>
+                        <View style={styles.tileLeft}>
+                            <View style={[styles.iconBox, { backgroundColor: '#FCE7F3' }]}>
+                                <Text style={{ fontSize: 22 }}>🖼️</Text>
+                            </View>
+                            <View>
+                                <Text style={styles.tileTitle}>🖼️ Khung Avatar</Text>
+                                <Text style={styles.tileSubtitle}>
+                                    {activeFrameMeta
+                                        ? `Đang đeo: ${activeFrameMeta.name} (${unlockedFrameCount} khung)`
+                                        : `Đã mở khóa: ${unlockedFrameCount} khung`}
+                                </Text>
+                            </View>
+                        </View>
+                        <MaterialIcons name="chevron-right" size={24} color="rgba(93, 64, 55, 0.3)" />
+                    </TouchableOpacity>
                     {/* Account Info */}
                     <TouchableOpacity style={styles.clayTile} activeOpacity={0.7} onPress={() => navigation.navigate('EditProfile')}>
                         <View style={styles.tileLeft}>
@@ -291,12 +308,7 @@ export default function ProfileScreen({ route }: any) {
                     </TouchableOpacity>
                 </View>
 
-                <ProfileSeasonBadge
-                    seasonBadges={user?.seasonBadges ?? []}
-                    unlockedFrames={user?.unlockedAvatarFrames ?? []}
-                    activeFrameId={user?.avatarFrame ?? null}
-                    onFrameChanged={refreshUser}
-                />
+                <ProfileSeasonBadge seasonBadges={user?.seasonBadges ?? []} />
 
                 {/* --- LOGOUT --- */}
                 <TouchableOpacity
@@ -317,6 +329,13 @@ export default function ProfileScreen({ route }: any) {
                 visible={showNotifModal}
                 onClose={() => setShowNotifModal(false)}
             />
+            <AvatarFramePickerModal
+                visible={showFramePicker}
+                avatarUrl={user?.avatar}
+                username={user?.username}
+                onClose={() => setShowFramePicker(false)}
+                onFrameChanged={refreshUser}
+            />
         </View>
     );
 }
@@ -330,12 +349,7 @@ const styles = StyleSheet.create({
     header: { alignItems: 'center', marginBottom: 30 },
     screenTitle: { fontSize: 20, fontWeight: 'bold', color: COLORS.clayText, marginBottom: 20, letterSpacing: -0.5 },
     avatarContainer: { width: 128, height: 128, position: 'relative', marginBottom: 16 },
-    avatarFrame: {
-        width: '100%', height: '100%', borderRadius: 64, backgroundColor: COLORS.warmBg,
-        padding: 6, borderWidth: 6, borderColor: 'rgba(255,255,255,0.4)',
-        shadowColor: '#D29664', shadowOffset: { width: 10, height: 10 }, shadowOpacity: 0.3, shadowRadius: 16, elevation: 10,
-    },
-    avatarGradient: { flex: 1, borderRadius: 60, overflow: 'hidden', padding: 2 },
+    avatarGradient: { width: '100%', height: '100%', borderRadius: 60, overflow: 'hidden', padding: 2 },
     avatarImage: { width: '100%', height: '100%', borderRadius: 60, borderWidth: 4, borderColor: 'rgba(255,255,255,0.2)' },
     uploadingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', borderRadius: 60 },
     cameraBtn: {

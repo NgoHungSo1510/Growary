@@ -4,3 +4,7 @@ export { default as ProductFragmentMappingTab } from './ProductFragmentMappingTa
 export { UserInventoryManagerTab, isImageUrl } from './UserInventoryManagerTab';
 export { UserUnusedVouchersSection } from './UserUnusedVouchersSection';
 export { GrantInventoryModal } from './GrantInventoryModal';
+export { AvatarFrameCirclePreview } from './AvatarFrameCirclePreview';
+export { AvatarFrameModal } from './AvatarFrameModal';
+export { AvatarFrameGrantPanel } from './AvatarFrameGrantPanel';
+export { AvatarFrameWarehouseTab } from './AvatarFrameWarehouseTab';
