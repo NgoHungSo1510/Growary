@@ -2,12 +2,15 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
+    AvatarFrameDTO,
     GachaItem,
     GachaKeyProgressDTO,
     GachaWeeklyEvent,
     GachaLeaderboardResponse,
+    GrantAvatarFrameResultDTO,
     InventoryItem,
 } from '@shared';
+import { registerAvatarFrameCatalog } from '../utils/avatarFrameMeta';
 import { getCachedSnapshot, setCachedSnapshot, SNAPSHOT_KEYS } from '../services/offlineSnapshotStore';
 import { enqueueOfflineAction } from '../services/offlineSyncService';
 import { applyOfflineCurrencyDelta } from '../services/offlineEconomyEngine';
@@ -31,6 +34,7 @@ export interface GachaSpinResult {
     newGachaTier?: number;
     scoreGained?: number;
     keyProgress?: GachaKeyProgressDTO;
+    frameGrant?: GrantAvatarFrameResultDTO | null;
     newStats?: {
         coins: number;
         xp: number;
@@ -163,6 +167,12 @@ export function useGacha() {
                 nextItems = itemsRes.value.items || [];
                 nextTier = itemsRes.value.currentTier || 1;
                 nextKeyProgress = itemsRes.value.keyProgress ?? null;
+                const embeddedFrames = nextItems
+                    .map((it) => it.rewardFrame)
+                    .filter((f): f is AvatarFrameDTO => Boolean(f));
+                if (embeddedFrames.length > 0) {
+                    registerAvatarFrameCatalog(embeddedFrames);
+                }
                 setItems(nextItems);
                 setCurrentTier(nextTier);
                 setKeyProgress(nextKeyProgress);
@@ -282,10 +292,20 @@ export function useGacha() {
                 setKeyProgress(result.keyProgress);
             }
 
-            if (result && result.newStats) {
-                result.newGachaTier = result.newStats.gachaTier;
-                if (result.newStats.gachaTier && result.newStats.gachaTier !== currentTier) {
-                    setCurrentTier(result.newStats.gachaTier);
+            if (result?.frameGrant?.frame) {
+                registerAvatarFrameCatalog([result.frameGrant.frame]);
+                void apiService
+                    .getAvatarFrames()
+                    .then((res) => registerAvatarFrameCatalog(res.frames))
+                    .catch(() => {});
+            }
+
+            if (result && (result.newStats || result.frameGrant)) {
+                if (result.newStats) {
+                    result.newGachaTier = result.newStats.gachaTier;
+                    if (result.newStats.gachaTier && result.newStats.gachaTier !== currentTier) {
+                        setCurrentTier(result.newStats.gachaTier);
+                    }
                 }
                 if (refreshUser) {
                     void refreshUser();

@@ -23,6 +23,7 @@ export interface GachaItemPayload {
     tier: number;
     imageUrl?: string;
     isTierKey?: boolean;
+    rewardFrameId?: string | null;
     isActive: boolean;
 }
 

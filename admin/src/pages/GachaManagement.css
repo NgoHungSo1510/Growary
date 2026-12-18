@@ -212,7 +212,9 @@
     padding: 24px;
     border-radius: 12px;
     width: 100%;
-    max-width: 500px;
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
     border: 1px solid var(--border);
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
     color: var(--text-primary);
@@ -298,4 +300,48 @@
     border: 1px solid var(--input-border);
     border-radius: 6px;
     color: var(--text-primary);
+}
+
+.gm-frame-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(139, 92, 246, 0.16);
+    color: #ddd6fe;
+    border: 1px solid rgba(139, 92, 246, 0.35);
+}
+
+.gm-frame-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    flex-shrink: 0;
+}
+
+.gm-frame-preview {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.5);
+    border: 1px solid var(--border);
+}
+
+.gm-frame-preview-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+}
+
+.gm-frame-preview-meta span {
+    color: var(--text-secondary);
+    font-size: 11px;
 }

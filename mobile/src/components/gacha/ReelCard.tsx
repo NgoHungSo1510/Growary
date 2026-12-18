@@ -128,6 +128,11 @@ export const ReelCard: React.FC<{ item: GachaItem; isKeyLocked?: boolean }> = Re
                             <Text style={styles.keyTagText}>{isKeyLocked ? '🔒' : '🔑'}</Text>
                         </View>
                     )}
+                    {Boolean(item.rewardFrameId || item.rewardFrame) && (
+                        <View style={styles.frameTag}>
+                            <Text style={styles.keyTagText}>🖼️</Text>
+                        </View>
+                    )}
                 </View>
 
                 <View style={styles.iconContainer}>{renderIcon()}</View>
@@ -184,6 +189,12 @@ const styles = StyleSheet.create({
     },
     keyTagText: {
         fontSize: 9,
+    },
+    frameTag: {
+        paddingHorizontal: 4,
+        paddingVertical: 1,
+        borderRadius: 6,
+        backgroundColor: 'rgba(139, 92, 246, 0.35)',
     },
     rarityText: {
         fontSize: 9,

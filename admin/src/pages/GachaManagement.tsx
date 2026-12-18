@@ -157,6 +157,7 @@ export default function GachaManagement() {
                                         <th>Loại quà</th>
                                         <th>Nguồn kho</th>
                                         <th>Mức thưởng</th>
+                                        <th>Khung Avatar</th>
                                         <th>Độ Hiếm</th>
                                         <th>Xác suất</th>
                                         <th>Thao tác</th>
@@ -179,6 +180,19 @@ export default function GachaManagement() {
                                                 <span className="gm-source-tag">{formatSource(item)}</span>
                                             </td>
                                             <td>{formatReward(item)}</td>
+                                            <td>
+                                                {item.rewardFrame || item.rewardFrameId ? (
+                                                    <span className="gm-frame-badge" title={item.rewardFrame?.frameId || item.rewardFrameId || ''}>
+                                                        <span
+                                                            className="gm-frame-dot"
+                                                            style={{ background: item.rewardFrame?.colors?.[0] || '#F59E0B' }}
+                                                        />
+                                                        🖼️ {item.rewardFrame?.name || item.rewardFrameId}
+                                                    </span>
+                                                ) : (
+                                                    <span className="gm-subtext">—</span>
+                                                )}
+                                            </td>
                                             <td>{getRarityBadge(item.rarity)}</td>
                                             <td>{item.probability}%</td>
                                             <td>

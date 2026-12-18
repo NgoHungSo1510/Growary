@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { GachaItemDTO, GachaItemType, GachaRarity } from '@shared';
+import { AvatarFrameDTO, GachaItemDTO, GachaItemType, GachaRarity } from '@shared';
 import {
     gachaAdminService,
     GachaItemPayload,
@@ -7,6 +7,8 @@ import {
     GachaRewardOption,
     GachaSpecialItemOption,
 } from '../../services/gachaAdminService';
+import { avatarFrameAdminService } from '../../services/avatarFrameAdminService';
+import { AvatarFrameCirclePreview } from '../warehouse/AvatarFrameCirclePreview';
 
 interface GachaItemFormModalProps {
     visible: boolean;
@@ -37,12 +39,14 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
     const [probability, setProbability] = useState(0);
     const [tier, setTier] = useState(1);
     const [isTierKey, setIsTierKey] = useState(false);
+    const [rewardFrameId, setRewardFrameId] = useState('');
     const [isActive, setIsActive] = useState(true);
     const [saving, setSaving] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
     const [rewards, setRewards] = useState<GachaRewardOption[]>([]);
     const [boxes, setBoxes] = useState<GachaMysteryBoxOption[]>([]);
     const [specialItems, setSpecialItems] = useState<GachaSpecialItemOption[]>([]);
+    const [frameOptions, setFrameOptions] = useState<AvatarFrameDTO[]>([]);
 
     useEffect(() => {
         if (!visible) return;
@@ -60,8 +64,33 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
         setProbability(editingItem?.probability ?? 0);
         setTier(editingItem?.tier ?? 1);
         setIsTierKey(editingItem?.isTierKey ?? false);
+        setRewardFrameId(editingItem?.rewardFrameId || '');
         setIsActive(editingItem?.isActive ?? true);
     }, [visible, editingItem]);
+
+    useEffect(() => {
+        if (!visible) return;
+        let cancelled = false;
+        if (frameOptions.length === 0) {
+            avatarFrameAdminService
+                .listFrames()
+                .then((res) => {
+                    if (cancelled) return;
+                    const eligible = (res.frames || []).filter(
+                        (f) => f.sourcePool === 'gacha' || f.sourcePool === 'event'
+                    );
+                    eligible.sort((a, b) => {
+                        if (a.sourcePool !== b.sourcePool) return a.sourcePool === 'gacha' ? -1 : 1;
+                        return a.order - b.order;
+                    });
+                    setFrameOptions(eligible);
+                })
+                .catch(() => {});
+        }
+        return () => {
+            cancelled = true;
+        };
+    }, [visible, frameOptions.length]);
 
     useEffect(() => {
         if (!visible) return;
@@ -81,6 +110,7 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
         setErrorMsg('');
         setSaving(true);
         try {
+            const normalizedFrameId = rewardFrameId.trim();
             const payload: GachaItemPayload = {
                 name: name.trim(),
                 description: description.trim() || undefined,
@@ -91,6 +121,11 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
                 isTierKey,
                 isActive,
                 quantity: Number(quantity) || 1,
+                ...(editingItem
+                    ? { rewardFrameId: normalizedFrameId || null }
+                    : normalizedFrameId
+                    ? { rewardFrameId: normalizedFrameId }
+                    : {}),
                 ...(type === 'coins' || type === 'xp' || type === 'tickets' ? { value: Number(value) } : {}),
                 ...(type === 'item' ? { rewardId } : {}),
                 ...(type === 'mystery_box' ? { mysteryBoxId } : {}),
@@ -212,6 +247,57 @@ export const GachaItemFormModal: React.FC<GachaItemFormModalProps> = ({
                     <div className="gm-form-group">
                         <label>Mô tả ngắn (tùy chọn)</label>
                         <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ghi chú hiển thị" />
+                    </div>
+                    <div className="gm-form-group">
+                        <label>Khung Avatar thưởng kèm (Pool Vòng Quay / Sự kiện - tùy chọn)</label>
+                        <select value={rewardFrameId} onChange={(e) => setRewardFrameId(e.target.value)}>
+                            <option value="">-- Không kèm khung avatar --</option>
+                            {frameOptions.some((f) => f.sourcePool === 'gacha') && (
+                                <optgroup label="Tab Khung Vòng Quay (gacha)">
+                                    {frameOptions
+                                        .filter((f) => f.sourcePool === 'gacha')
+                                        .map((f) => (
+                                            <option key={f.frameId} value={f.frameId}>
+                                                {f.name} [{f.rarity}] ({f.frameId})
+                                            </option>
+                                        ))}
+                                </optgroup>
+                            )}
+                            {frameOptions.some((f) => f.sourcePool === 'event') && (
+                                <optgroup label="Tab Khung Sự Kiện (event)">
+                                    {frameOptions
+                                        .filter((f) => f.sourcePool === 'event')
+                                        .map((f) => (
+                                            <option key={f.frameId} value={f.frameId}>
+                                                {f.name} [{f.rarity}] ({f.frameId})
+                                            </option>
+                                        ))}
+                                </optgroup>
+                            )}
+                        </select>
+                        {(() => {
+                            const selectedFrame =
+                                frameOptions.find((f) => f.frameId === rewardFrameId) ??
+                                (editingItem?.rewardFrame?.frameId === rewardFrameId ? editingItem.rewardFrame : undefined);
+                            if (!selectedFrame) return null;
+                            return (
+                                <div className="gm-frame-preview">
+                                    <AvatarFrameCirclePreview
+                                        visualMode={selectedFrame.visualMode}
+                                        colors={selectedFrame.colors}
+                                        animationType={selectedFrame.animationType}
+                                        badgeIcon={selectedFrame.badgeIcon}
+                                        size={38}
+                                    />
+                                    <div className="gm-frame-preview-meta">
+                                        <strong>{selectedFrame.name}</strong>
+                                        <span>
+                                            {selectedFrame.rarity.toUpperCase()} • Pool: {selectedFrame.sourcePool} • {selectedFrame.frameId}
+                                        </span>
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </div>
                     <div className="gm-form-group checkbox-group">
                         <label>
