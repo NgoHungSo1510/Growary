@@ -25,7 +25,10 @@ export interface CreateAvatarFramePayload {
     order?: number;
 }
 
-export type UpdateAvatarFramePayload = Partial<Omit<CreateAvatarFramePayload, 'frameId'>>;
+export type UpdateAvatarFramePayload = Partial<Omit<CreateAvatarFramePayload, 'frameId' | 'badgeIcon' | 'themeTag'>> & {
+    badgeIcon?: string | null;
+    themeTag?: string | null;
+};
 
 export interface AdminAvatarFrameListResponse {
     frames: AvatarFrameDTO[];

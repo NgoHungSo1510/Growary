@@ -28,10 +28,11 @@ export const AvatarFrameRing = React.memo<AvatarFrameRingProps>(
         const animValue = useRef(new Animated.Value(0)).current;
 
         useEffect(() => {
-            const unsub = subscribeAvatarFrameCatalog(() => setCatalogTick((t) => t + 1));
-            if (frameId && !frame?.colors?.length) {
-                void ensureAvatarFrameCatalog();
+            if (!frameId || Boolean(frame?.colors?.length)) {
+                return undefined;
             }
+            const unsub = subscribeAvatarFrameCatalog(() => setCatalogTick((t) => t + 1));
+            void ensureAvatarFrameCatalog();
             return unsub;
         }, [frameId, frame?.colors?.length]);
 

@@ -66,16 +66,20 @@ export const AvatarFrameModal: React.FC<AvatarFrameModalProps> = ({ isOpen, edit
                 name: form.name.trim(), description: form.description.trim(), rarity: form.rarity,
                 sourcePool: form.sourcePool, visualMode: form.visualMode, colors: normalizedColors,
                 animationType: form.visualMode === 'animated' ? form.animationType : 'none',
-                badgeIcon: form.badgeIcon.trim() || undefined, themeTag: form.themeTag.trim() || undefined,
                 isActive: form.isActive, order: Number(form.order) || 0,
             };
             if (editFrame?._id) {
                 await avatarFrameAdminService.updateFrame(editFrame._id, {
-                    ...base, exclusiveBoxId: form.sourcePool === 'chest' ? (form.exclusiveBoxId || null) : null,
+                    ...base,
+                    badgeIcon: form.badgeIcon.trim() || null,
+                    themeTag: form.themeTag.trim() || null,
+                    exclusiveBoxId: form.sourcePool === 'chest' ? (form.exclusiveBoxId || null) : null,
                 });
             } else {
                 const payload: CreateAvatarFramePayload = {
                     frameId: form.frameId.trim(), ...base,
+                    badgeIcon: form.badgeIcon.trim() || undefined,
+                    themeTag: form.themeTag.trim() || undefined,
                     ...(form.sourcePool === 'chest' && form.exclusiveBoxId ? { exclusiveBoxId: form.exclusiveBoxId } : {}),
                 };
                 await avatarFrameAdminService.createFrame(payload);

@@ -11,12 +11,6 @@ interface AvatarFrameCirclePreviewProps {
     initials?: string;
 }
 
-const KEYFRAMES_CSS = `
-@keyframes afRingSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-@keyframes afRingPulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.07); opacity: 0.85; } }
-@keyframes afRingShimmer { 0% { transform: rotate(0deg); opacity: 0.92; } 50% { opacity: 1; } 100% { transform: rotate(360deg); opacity: 0.92; } }
-`;
-
 const RADIUS = 44;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
@@ -86,7 +80,6 @@ export const AvatarFrameCirclePreview: React.FC<AvatarFrameCirclePreviewProps> =
 
     return (
         <div style={{ position: 'relative', width: size, height: size, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <style>{KEYFRAMES_CSS}</style>
             <svg viewBox="0 0 100 100" width={size} height={size} style={{ position: 'absolute', inset: 0, ...animStyle }}>
                 {visualMode === 'themed' && (
                     <circle cx={50} cy={50} r={48.5} fill="none" stroke={palette[palette.length - 1]} strokeOpacity={0.45} strokeWidth={1.5} />
