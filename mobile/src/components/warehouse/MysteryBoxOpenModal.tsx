@@ -8,6 +8,7 @@ import { isNetworkOrServerSleepError } from '../../services/serverReachability';
 import { getCachedSnapshot, setCachedSnapshot, SNAPSHOT_KEYS } from '../../services/offlineSnapshotStore';
 import { enqueueOfflineAction } from '../../services/offlineSyncService';
 import { applyOfflineCurrencyDelta } from '../../services/offlineEconomyEngine';
+import { COLORS, FONT_SIZES, SPACING } from '../../theme';
 import { AvatarFrameRing } from '../common/AvatarFrameRing';
 
 interface MysteryBoxOpenModalProps {
@@ -238,7 +239,7 @@ export const MysteryBoxOpenModal: React.FC<MysteryBoxOpenModalProps> = ({
                                     {result?.frameReward && (
                                         <View style={styles.frameBanner}>
                                             <AvatarFrameRing frame={result.frameReward} size={56} ringWidth={4.5}>
-                                                <MaterialIcons name="person" size={26} color="#94A3B8" />
+                                                <MaterialIcons name="person" size={26} color={COLORS.clayText} />
                                             </AvatarFrameRing>
                                             <View style={styles.frameBannerText}>
                                                 <Text style={styles.frameBannerBadge}>🖼️ KHUNG AVATAR MỚI!</Text>
@@ -249,7 +250,7 @@ export const MysteryBoxOpenModal: React.FC<MysteryBoxOpenModalProps> = ({
                                     )}
                                     {result?.duplicateConversion && (
                                         <View style={styles.dupBanner}>
-                                            <MaterialIcons name="autorenew" size={28} color="#38BDF8" />
+                                            <MaterialIcons name="autorenew" size={28} color={COLORS.clayAccent1} />
                                             <View style={styles.frameBannerText}>
                                                 <Text style={styles.dupBannerBadge}>♻️ QUY ĐỔI KHUNG TRÙNG</Text>
                                                 <Text style={styles.frameBannerName}>{result.duplicateConversion.frameName}</Text>
@@ -353,14 +354,14 @@ const styles = StyleSheet.create({
     rewardAmount: { fontSize: 14, fontWeight: '900', color: '#FFD700' },
     remainingHint: { fontSize: 11, color: 'rgba(255, 255, 255, 0.6)', marginBottom: 14 },
     actionRow: { flexDirection: 'row', width: '100%' },
-    frameBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(250, 204, 21, 0.16)', borderRadius: 14, padding: 12, marginBottom: 8, borderWidth: 1.5, borderColor: '#FACC15' },
-    dupBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(56, 189, 248, 0.14)', borderRadius: 14, padding: 12, marginBottom: 8, borderWidth: 1.5, borderColor: '#38BDF8' },
+    frameBanner: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, backgroundColor: 'rgba(250, 204, 21, 0.16)', borderRadius: 14, padding: SPACING.md, marginBottom: SPACING.sm, borderWidth: 1.5, borderColor: COLORS.yellowBadge },
+    dupBanner: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, backgroundColor: 'rgba(251, 155, 143, 0.14)', borderRadius: 14, padding: SPACING.md, marginBottom: SPACING.sm, borderWidth: 1.5, borderColor: COLORS.clayAccent1 },
     frameBannerText: { flex: 1 },
-    frameBannerBadge: { fontSize: 11, fontWeight: '900', color: '#FDE047', letterSpacing: 0.5 },
-    dupBannerBadge: { fontSize: 11, fontWeight: '900', color: '#38BDF8', letterSpacing: 0.5 },
-    frameBannerName: { fontSize: 14, fontWeight: '800', color: '#FFFFFF', marginTop: 2 },
-    frameBannerHint: { fontSize: 11, color: '#CBD5E1', marginTop: 2 },
-    dupBannerValue: { fontSize: 12, fontWeight: '800', color: '#7DD3FC', marginTop: 3 },
+    frameBannerBadge: { fontSize: FONT_SIZES.caption, fontWeight: '900', color: COLORS.gold, letterSpacing: 0.5 },
+    dupBannerBadge: { fontSize: FONT_SIZES.caption, fontWeight: '900', color: COLORS.clayAccent1, letterSpacing: 0.5 },
+    frameBannerName: { fontSize: FONT_SIZES.body, fontWeight: '800', color: COLORS.tileBg, marginTop: 2 },
+    frameBannerHint: { fontSize: FONT_SIZES.caption, color: COLORS.clayInset, marginTop: 2 },
+    dupBannerValue: { fontSize: FONT_SIZES.caption + 1, fontWeight: '800', color: COLORS.gold, marginTop: 3 },
 });
 
 export default MysteryBoxOpenModal;
