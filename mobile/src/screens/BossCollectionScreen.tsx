@@ -94,7 +94,22 @@ export default function BossCollectionScreen() {
             try {
                 const result = await claimCollectionReward(collectionId);
                 if (result) {
-                    Alert.alert('Chúc mừng!', `Bạn đã nhận được ${result.bonusTickets || bonusTickets} vé Gacha!`);
+                    const tickets = result.bonusTickets || bonusTickets;
+                    const lines = [`Bạn đã nhận được +${tickets} vé Gacha!`];
+                    if (result.frameReward) {
+                        lines.push(`🖼️ Mở khóa Khung Avatar mới: ${result.frameReward.name}!`);
+                    } else if (result.duplicateConversion) {
+                        const r = result.duplicateConversion.reward;
+                        const parts = [
+                            r.coins > 0 ? `+${r.coins} Xu` : '',
+                            r.tickets > 0 ? `+${r.tickets} Vé` : '',
+                            r.xp > 0 ? `+${r.xp} EXP` : '',
+                        ].filter(Boolean);
+                        lines.push(
+                            `♻️ Khung trùng "${result.duplicateConversion.frameName}" → Quy đổi: ${parts.join(', ') || '0 Xu'}`
+                        );
+                    }
+                    Alert.alert('Chúc mừng!', lines.join('\n\n'));
                 }
             } finally {
                 setClaimingId(null);

@@ -1,8 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, LayoutChangeEvent } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { COLORS, SHADOWS, SPACING } from '../../theme';
+import { COLORS, FONT_SIZES, SHADOWS, SPACING } from '../../theme';
 import type { BossCollectionWithProgress, CollectionCharacterItem } from '@shared';
+import { ensureAvatarFrameCatalog, getFrameRarityMeta, resolveAvatarFrameMeta, subscribeAvatarFrameCatalog } from '../../utils/avatarFrameMeta';
+import { AvatarFrameRing } from '../common/AvatarFrameRing';
 import { CollectionBossCard } from './CollectionBossCard';
 
 export interface CollectionGroupSectionProps {
@@ -23,6 +25,20 @@ export const CollectionGroupSection: React.FC<CollectionGroupSectionProps> = Rea
         const themeColor = collection.themeColor || '#8B5CF6';
         const canClaim = userProgress.isCompleted && !userProgress.bonusTicketsClaimed;
         const totalCount = userProgress.totalCount || bosses.length;
+        const [, setCatalogTick] = useState(0);
+
+        useEffect(() => {
+            if (!collection.rewardFrameId || collection.rewardFrame?.colors?.length) return undefined;
+            const unsub = subscribeAvatarFrameCatalog(() => setCatalogTick((t) => t + 1));
+            void ensureAvatarFrameCatalog();
+            return unsub;
+        }, [collection.rewardFrameId, collection.rewardFrame?.colors?.length]);
+
+        const rewardFrameMeta = useMemo(
+            () => resolveAvatarFrameMeta(collection.rewardFrameId, collection.rewardFrame),
+            [collection.rewardFrameId, collection.rewardFrame]
+        );
+        const rarityBadge = rewardFrameMeta ? getFrameRarityMeta(rewardFrameMeta.rarity) : null;
 
         const sortedBosses = useMemo(
             () => [...bosses].sort((a, b) => Number(b.isUnlocked) - Number(a.isUnlocked)),
@@ -64,6 +80,23 @@ export const CollectionGroupSection: React.FC<CollectionGroupSectionProps> = Rea
                         {canClaim && <View style={styles.claimDot} />}
                     </View>
                 </View>
+
+                {(collection.rewardFrameId || collection.rewardFrame) && rewardFrameMeta && rarityBadge && (
+                    <View style={[styles.rewardFrameBadge, { borderColor: rarityBadge.color, backgroundColor: rarityBadge.bgColor }]}>
+                        <AvatarFrameRing
+                            frameId={collection.rewardFrameId}
+                            frame={collection.rewardFrame}
+                            size={24}
+                            ringWidth={2}
+                            hideBadge
+                        >
+                            <View style={styles.rewardFrameInner} />
+                        </AvatarFrameRing>
+                        <Text style={[styles.rewardFrameText, { color: rarityBadge.color }]} numberOfLines={1}>
+                            🖼️ Thưởng khung: {rewardFrameMeta.name}
+                        </Text>
+                    </View>
+                )}
 
                 <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollList}>
                     {sortedBosses.map((boss) => (
@@ -143,4 +176,17 @@ const styles = StyleSheet.create({
         borderRadius: 12,
     },
     claimedText: { fontSize: 12, fontWeight: '700', color: '#059669' },
+    rewardFrameBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: SPACING.sm,
+        paddingHorizontal: SPACING.sm,
+        paddingVertical: SPACING.xs,
+        borderRadius: 999,
+        borderWidth: 1,
+        marginBottom: SPACING.sm,
+    },
+    rewardFrameInner: { flex: 1, borderRadius: 999, backgroundColor: COLORS.tileBg },
+    rewardFrameText: { fontSize: FONT_SIZES.caption, fontWeight: '700', maxWidth: 230 },
 });

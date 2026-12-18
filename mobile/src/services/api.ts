@@ -4,8 +4,10 @@ import Constants from 'expo-constants';
 import { DailyPlan, GrantedRewards } from '../types';
 import type {
     AccountNotificationItem,
+    AvatarFrameConversionRewardDTO,
     AvatarFrameDTO,
     AvatarFrameDuplicateConfigDTO,
+    AvatarFrameRarity,
     BossCollectionWithProgress,
     EquipAvatarFramePayload,
     PassTrackType,
@@ -389,10 +391,26 @@ class ApiService {
         return response.data;
     }
 
-    async claimCollectionReward(collectionId: string): Promise<{ success: boolean; ticketsGranted: number }> {
-        const response = await this.api.post<{ success: boolean; ticketsGranted: number }>(
-            `/events/boss/collections/${collectionId}/claim`
-        );
+    async claimCollectionReward(collectionId: string): Promise<{
+        success: boolean;
+        ticketsGranted: number;
+        frameReward?: AvatarFrameDTO | null;
+        duplicateConversion?: {
+            frameName: string;
+            rarity: AvatarFrameRarity;
+            reward: AvatarFrameConversionRewardDTO;
+        } | null;
+    }> {
+        const response = await this.api.post<{
+            success: boolean;
+            ticketsGranted: number;
+            frameReward?: AvatarFrameDTO | null;
+            duplicateConversion?: {
+                frameName: string;
+                rarity: AvatarFrameRarity;
+                reward: AvatarFrameConversionRewardDTO;
+            } | null;
+        }>(`/events/boss/collections/${collectionId}/claim`);
         return response.data;
     }
 

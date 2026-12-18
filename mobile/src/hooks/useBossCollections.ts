@@ -1,6 +1,11 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Alert } from 'react-native';
-import type { BossCollectionWithProgress } from '@shared';
+import type {
+    AvatarFrameConversionRewardDTO,
+    AvatarFrameDTO,
+    AvatarFrameRarity,
+    BossCollectionWithProgress,
+} from '@shared';
 import { apiService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -21,6 +26,19 @@ export interface UseBossCollectionsOptions {
 }
 
 /**
+ * Reward payload returned when claiming a completed Boss Collection reward.
+ */
+export interface ClaimCollectionRewardResult {
+    bonusTickets: number;
+    frameReward?: AvatarFrameDTO | null;
+    duplicateConversion?: {
+        frameName: string;
+        rarity: AvatarFrameRarity;
+        reward: AvatarFrameConversionRewardDTO;
+    } | null;
+}
+
+/**
  * Return contract for {@link useBossCollections}.
  */
 export interface UseBossCollectionsReturn {
@@ -30,7 +48,7 @@ export interface UseBossCollectionsReturn {
     totalUnlocked: number;
     totalBosses: number;
     refresh: (silent?: boolean) => Promise<void>;
-    claimCollectionReward: (collectionId: string) => Promise<{ bonusTickets: number } | null>;
+    claimCollectionReward: (collectionId: string) => Promise<ClaimCollectionRewardResult | null>;
 }
 
 /**
@@ -117,7 +135,7 @@ export function useBossCollections(options?: UseBossCollectionsOptions): UseBoss
     );
 
     const claimCollectionReward = useCallback(
-        async (collectionId: string): Promise<{ bonusTickets: number } | null> => {
+        async (collectionId: string): Promise<ClaimCollectionRewardResult | null> => {
             if (claimingRef.current) return null;
 
             if (getGlobalSyncState().isOffline) {
@@ -145,7 +163,11 @@ export function useBossCollections(options?: UseBossCollectionsOptions): UseBoss
                 }
                 await setCachedSnapshot(SNAPSHOT_KEYS.BOSS_COLLECTIONS, nextCollections);
                 void refreshUser();
-                return { bonusTickets };
+                return {
+                    bonusTickets,
+                    frameReward: res?.frameReward ?? null,
+                    duplicateConversion: res?.duplicateConversion ?? null,
+                };
             } catch (error: unknown) {
                 if (isNetworkOrServerSleepError(error)) {
                     Alert.alert('Cần kết nối mạng', 'Cần kết nối mạng để nhận thưởng bộ sưu tập');

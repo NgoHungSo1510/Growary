@@ -155,7 +155,7 @@ export const AvatarFrameWarehouseTab: React.FC<AvatarFrameWarehouseTabProps> = (
                         <option value="all">Mọi độ hiếm</option><option value="common">Common</option><option value="rare">Rare</option><option value="epic">Epic</option><option value="legend">Legend</option>
                     </select>
                     <label style={{ fontSize: 12, color: '#475569', display: 'flex', alignItems: 'center', gap: 4 }}>
-                        Ngưỡng %: <input type="number" min={1} max={100} value={alertThresholdPercent} onChange={(e) => setAlertThresholdPercent(Number(e.target.value) || DEFAULT_ALERT_THRESHOLD)} style={{ width: 62 }} />
+                        Ngưỡng %: <input type="number" min={1} max={100} value={alertThresholdPercent} onChange={(e) => { const raw = Number(e.target.value); setAlertThresholdPercent(Number.isFinite(raw) ? Math.min(100, Math.max(1, Math.round(raw))) : DEFAULT_ALERT_THRESHOLD); }} style={{ width: 62 }} />
                     </label>
                 </div>
             </div>

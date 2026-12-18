@@ -4,6 +4,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { QuizWeeklyRewardsDTO, QuizWeeklyRewardTierDTO } from '@shared';
 import { COLORS, FONT_SIZES, SPACING } from '../../theme';
+import { getFrameRarityMeta } from '../../utils/avatarFrameMeta';
+import { AvatarFrameRing } from '../common/AvatarFrameRing';
 
 export interface QuizWeeklyRewardsBannerProps {
     weeklyRewards: QuizWeeklyRewardsDTO;
@@ -54,6 +56,7 @@ export const QuizWeeklyRewardsBanner: React.FC<QuizWeeklyRewardsBannerProps> = m
                     const tier = weeklyRewards[key];
                     if (!tier) return null;
                     const boxColor = resolveBoxColor(tier);
+                    const frameMeta = tier.frame?.frameId ? getFrameRarityMeta(tier.frame.rarity) : null;
 
                     return (
                         <View key={key} style={[styles.tierCard, { borderLeftColor: accentColor }]}>
@@ -77,6 +80,17 @@ export const QuizWeeklyRewardsBanner: React.FC<QuizWeeklyRewardsBannerProps> = m
                                         <Text style={styles.payoutText}>🎟️ +{tier.tickets} Vé</Text>
                                     )}
                                 </View>
+
+                                {tier.frame?.frameId && frameMeta && (
+                                    <View style={[styles.framePill, { borderColor: frameMeta.color, backgroundColor: frameMeta.bgColor }]}>
+                                        <AvatarFrameRing frameId={tier.frame.frameId} frame={tier.frame} size={22} ringWidth={2} hideBadge>
+                                            <View style={styles.frameSwatchInner} />
+                                        </AvatarFrameRing>
+                                        <Text style={[styles.frameText, { color: frameMeta.color }]} numberOfLines={1}>
+                                            🖼️ {tier.frame.name}
+                                        </Text>
+                                    </View>
+                                )}
                             </View>
                         </View>
                     );
@@ -142,4 +156,7 @@ const styles = StyleSheet.create({
     boxName: { fontSize: 12, fontWeight: '700', maxWidth: 190 },
     payoutRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
     payoutText: { fontSize: FONT_SIZES.caption, fontWeight: '700', color: COLORS.clayText },
+    framePill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: SPACING.sm, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
+    frameSwatchInner: { flex: 1, borderRadius: 999, backgroundColor: COLORS.tileBg },
+    frameText: { fontSize: FONT_SIZES.caption, fontWeight: '700', maxWidth: 185 },
 });

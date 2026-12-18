@@ -83,6 +83,7 @@ export const MysteryBoxModal: React.FC<MysteryBoxModalProps> = ({
     const [boxForm, setBoxForm] = useState(createEmptyForm);
     const [chestFrames, setChestFrames] = useState<AvatarFrameDTO[]>([]);
     const [uploading, setUploading] = useState(false);
+    const [saving, setSaving] = useState(false);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -142,11 +143,13 @@ export const MysteryBoxModal: React.FC<MysteryBoxModalProps> = ({
     if (!isOpen) return null;
 
     const handleSaveBox = async () => {
+        if (saving) return;
         const { frameId, frameDropChance, ...rest } = boxForm;
         const payload = {
             ...rest,
             frameDrop: frameId ? { frameId, dropChance: Number(frameDropChance) || 0 } : null,
         };
+        setSaving(true);
         try {
             if (editBoxId) {
                 await adminApi.updateMysteryBox(editBoxId, payload);
@@ -159,6 +162,8 @@ export const MysteryBoxModal: React.FC<MysteryBoxModalProps> = ({
             onSaveSuccess();
         } catch (error: unknown) {
             alert('Lỗi: ' + getErrorMessage(error, 'Không thể lưu Box'));
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -311,8 +316,10 @@ export const MysteryBoxModal: React.FC<MysteryBoxModalProps> = ({
                     ))}
 
                     <div style={{ display: 'flex', gap: 12, marginTop: 16 }}>
-                        <button onClick={handleSaveBox} style={{ flex: 1, padding: '10px 0', background: '#3B82F6', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 'bold' }}>Lưu Box</button>
-                        <button onClick={onClose} style={{ flex: 1, padding: '10px 0', background: '#64748B', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 'bold' }}>Huỷ</button>
+                        <button disabled={saving} onClick={handleSaveBox} style={{ flex: 1, padding: '10px 0', background: '#3B82F6', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 'bold', opacity: saving ? 0.65 : 1, cursor: saving ? 'not-allowed' : 'pointer' }}>
+                            {saving ? '⏳ Đang lưu...' : 'Lưu Box'}
+                        </button>
+                        <button disabled={saving} onClick={onClose} style={{ flex: 1, padding: '10px 0', background: '#64748B', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 'bold' }}>Huỷ</button>
                     </div>
                 </div>
             </div>
