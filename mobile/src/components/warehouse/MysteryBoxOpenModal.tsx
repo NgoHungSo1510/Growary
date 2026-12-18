@@ -1,14 +1,5 @@
 import React, { useState, useRef } from 'react';
-import {
-    View,
-    Text,
-    StyleSheet,
-    Modal,
-    TouchableOpacity,
-    Animated,
-    ActivityIndicator,
-    Image,
-} from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, Animated, ActivityIndicator, Image } from 'react-native';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { apiService } from '../../services/api';
@@ -17,6 +8,7 @@ import { isNetworkOrServerSleepError } from '../../services/serverReachability';
 import { getCachedSnapshot, setCachedSnapshot, SNAPSHOT_KEYS } from '../../services/offlineSnapshotStore';
 import { enqueueOfflineAction } from '../../services/offlineSyncService';
 import { applyOfflineCurrencyDelta } from '../../services/offlineEconomyEngine';
+import { AvatarFrameRing } from '../common/AvatarFrameRing';
 
 interface MysteryBoxOpenModalProps {
     visible: boolean;
@@ -44,6 +36,16 @@ function renderRewardIcon(type: string): React.ReactNode {
     if (type === 'coins') return <MaterialIcons name="monetization-on" size={24} color="#FFD700" />;
     if (type === 'fragment') return <MaterialCommunityIcons name="puzzle" size={24} color="#FFD700" />;
     return <MaterialIcons name="card-giftcard" size={24} color="#FFD700" />;
+}
+
+function formatConversionSummary(conv: NonNullable<OpenMysteryBoxResult['duplicateConversion']>['reward']): string {
+    return [
+        conv.coins > 0 ? `+${conv.coins} Xu` : '',
+        conv.tickets > 0 ? `+${conv.tickets} Vé Gacha` : '',
+        conv.xp > 0 ? `+${conv.xp} EXP` : '',
+    ]
+        .filter(Boolean)
+        .join('  •  ') || '+0 Xu';
 }
 
 export const MysteryBoxOpenModal: React.FC<MysteryBoxOpenModalProps> = ({
@@ -233,23 +235,49 @@ export const MysteryBoxOpenModal: React.FC<MysteryBoxOpenModalProps> = ({
                                 </Text>
 
                                 <View style={styles.rewardsList}>
-                                    {result?.rewards && result.rewards.length > 0 ? (
-                                        result.rewards.map((r, idx) => (
-                                            <View key={idx} style={styles.rewardCard}>
-                                                {renderRewardIcon(r.type)}
-                                                <Text style={styles.rewardName}>{r.name}</Text>
-                                                <Text style={styles.rewardAmount}>+{r.amount}</Text>
+                                    {result?.frameReward && (
+                                        <View style={styles.frameBanner}>
+                                            <AvatarFrameRing frame={result.frameReward} size={56} ringWidth={4.5}>
+                                                <MaterialIcons name="person" size={26} color="#94A3B8" />
+                                            </AvatarFrameRing>
+                                            <View style={styles.frameBannerText}>
+                                                <Text style={styles.frameBannerBadge}>🖼️ KHUNG AVATAR MỚI!</Text>
+                                                <Text style={styles.frameBannerName}>{result.frameReward.name}</Text>
+                                                <Text style={styles.frameBannerHint}>Vào Hồ sơ để trang bị ngay</Text>
                                             </View>
-                                        ))
-                                    ) : (
-                                        <View style={styles.rewardCard}>
-                                            <MaterialIcons name="monetization-on" size={24} color="#FFD700" />
-                                            <Text style={styles.rewardName}>
-                                                {result?.rewardName || '50 Xu May Mắn'}
-                                            </Text>
-                                            <Text style={styles.rewardAmount}>+{result?.amount || 50}</Text>
                                         </View>
                                     )}
+                                    {result?.duplicateConversion && (
+                                        <View style={styles.dupBanner}>
+                                            <MaterialIcons name="autorenew" size={28} color="#38BDF8" />
+                                            <View style={styles.frameBannerText}>
+                                                <Text style={styles.dupBannerBadge}>♻️ QUY ĐỔI KHUNG TRÙNG</Text>
+                                                <Text style={styles.frameBannerName}>{result.duplicateConversion.frameName}</Text>
+                                                <Text style={styles.dupBannerValue}>{formatConversionSummary(result.duplicateConversion.reward)}</Text>
+                                            </View>
+                                        </View>
+                                    )}
+                                    {(() => {
+                                        const hasBanner = Boolean(result?.frameReward || result?.duplicateConversion);
+                                        const items = (result?.rewards ?? []).filter((r) => !hasBanner || r.type !== 'avatar_frame');
+                                        if (items.length > 0) {
+                                            return items.map((r, idx) => (
+                                                <View key={idx} style={styles.rewardCard}>
+                                                    {renderRewardIcon(r.type)}
+                                                    <Text style={styles.rewardName}>{r.name}</Text>
+                                                    <Text style={styles.rewardAmount}>+{r.amount}</Text>
+                                                </View>
+                                            ));
+                                        }
+                                        if (hasBanner) return null;
+                                        return (
+                                            <View style={styles.rewardCard}>
+                                                <MaterialIcons name="monetization-on" size={24} color="#FFD700" />
+                                                <Text style={styles.rewardName}>{result?.rewardName || '50 Xu May Mắn'}</Text>
+                                                <Text style={styles.rewardAmount}>+{result?.amount || 50}</Text>
+                                            </View>
+                                        );
+                                    })()}
                                 </View>
 
                                 <Text style={styles.remainingHint}>
@@ -280,44 +308,15 @@ export const MysteryBoxOpenModal: React.FC<MysteryBoxOpenModalProps> = ({
 };
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingHorizontal: 24,
-    },
-    cardContainer: {
-        width: '100%',
-        maxWidth: 360,
-        borderRadius: 24,
-        overflow: 'hidden',
-        borderWidth: 1.5,
-        borderColor: 'rgba(168, 85, 247, 0.4)',
-        elevation: 10,
-    },
+    overlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.8)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
+    cardContainer: { width: '100%', maxWidth: 360, borderRadius: 24, overflow: 'hidden', borderWidth: 1.5, borderColor: 'rgba(168, 85, 247, 0.4)', elevation: 10 },
     cardGradient: { padding: 24, alignItems: 'center', position: 'relative' },
     closeBtn: { position: 'absolute', top: 16, right: 16, zIndex: 10 },
     title: { fontSize: 20, fontWeight: '900', color: '#FFFFFF', textAlign: 'center', marginTop: 6 },
     description: { fontSize: 13, color: '#CBD5E1', textAlign: 'center', lineHeight: 19, marginTop: 6, marginBottom: 4, paddingHorizontal: 8 },
     subtitle: { fontSize: 12, color: '#E2E8F0', marginTop: 4, marginBottom: 16 },
-    chestContainer: {
-        width: 120,
-        height: 120,
-        borderRadius: 60,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginVertical: 14,
-    },
-    chestAura: {
-        width: 110,
-        height: 110,
-        borderRadius: 55,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: 2,
-        borderColor: '#FFD700',
-    },
+    chestContainer: { width: 120, height: 120, borderRadius: 60, alignItems: 'center', justifyContent: 'center', marginVertical: 14 },
+    chestAura: { width: 110, height: 110, borderRadius: 55, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFD700' },
     errorText: { color: '#F87171', fontSize: 12, marginBottom: 12, textAlign: 'center' },
     btn: { width: '100%', borderRadius: 16, overflow: 'hidden', marginTop: 8 },
     btnDisabled: { opacity: 0.6 },
@@ -354,6 +353,14 @@ const styles = StyleSheet.create({
     rewardAmount: { fontSize: 14, fontWeight: '900', color: '#FFD700' },
     remainingHint: { fontSize: 11, color: 'rgba(255, 255, 255, 0.6)', marginBottom: 14 },
     actionRow: { flexDirection: 'row', width: '100%' },
+    frameBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(250, 204, 21, 0.16)', borderRadius: 14, padding: 12, marginBottom: 8, borderWidth: 1.5, borderColor: '#FACC15' },
+    dupBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(56, 189, 248, 0.14)', borderRadius: 14, padding: 12, marginBottom: 8, borderWidth: 1.5, borderColor: '#38BDF8' },
+    frameBannerText: { flex: 1 },
+    frameBannerBadge: { fontSize: 11, fontWeight: '900', color: '#FDE047', letterSpacing: 0.5 },
+    dupBannerBadge: { fontSize: 11, fontWeight: '900', color: '#38BDF8', letterSpacing: 0.5 },
+    frameBannerName: { fontSize: 14, fontWeight: '800', color: '#FFFFFF', marginTop: 2 },
+    frameBannerHint: { fontSize: 11, color: '#CBD5E1', marginTop: 2 },
+    dupBannerValue: { fontSize: 12, fontWeight: '800', color: '#7DD3FC', marginTop: 3 },
 });
 
 export default MysteryBoxOpenModal;
