@@ -166,7 +166,7 @@ export const WeeklyRewardPoolTab: React.FC = () => {
                         <button type="button" className="btn btn--secondary" disabled={rolling || saving || validationErrors.length > 0} onClick={() => void handlePreviewRoll()}>
                             {rolling ? '⏳ Đang quay thử...' : '🎲 Quay thử (Preview Roll)'}
                         </button>
-                        <button type="button" className="btn btn--primary" disabled={saving || loading || validationErrors.length > 0} onClick={() => void handleSave()}>
+                        <button type="button" className="btn btn--primary" disabled={saving || loading || rolling || validationErrors.length > 0} onClick={() => void handleSave()}>
                             {saving ? '⏳ Đang lưu...' : '💾 Lưu Kho Thưởng'}
                         </button>
                     </div>

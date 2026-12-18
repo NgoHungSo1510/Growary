@@ -192,16 +192,20 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
   };
 
   const scheduleThreeMonths = async () => {
-    try {
-      setScheduling3Months(true);
-      const res = await quizService.scheduleThreeMonthQuiz();
-      setNotice({ type: 'success', text: `Đã lên lịch ${res.createdCount} tuần Quiz mới (bỏ qua ${res.skippedCount} tuần đã tồn tại).` });
-      await fetchMeta();
-    } catch (err: unknown) {
-      setNotice({ type: 'error', text: getQuizErrorMsg(err, 'Không thể lên lịch chuỗi Quiz 3 tháng') });
-    } finally {
-      setScheduling3Months(false);
-    }
+    setConfirmState({
+      title: '🗓️ Lên lịch Chuỗi Quiz 3 Tháng?',
+      message: 'Xác nhận tạo lịch 12 tuần Quiz liên tiếp (3 tháng, 3 lượt/ngày)? Các tuần đã tồn tại hoặc đang tạm dừng sẽ được giữ nguyên.',
+      confirmText: '🗓️ Lên lịch 12 Tuần',
+      variant: 'primary',
+      onConfirm: async () => {
+        setScheduling3Months(true);
+        try {
+          const res = await quizService.scheduleThreeMonthQuiz();
+          setNotice({ type: 'success', text: `Đã lên lịch ${res.createdCount} tuần Quiz mới (bỏ qua ${res.skippedCount} tuần đã tồn tại).` });
+          await fetchMeta();
+        } finally { setScheduling3Months(false); }
+      },
+    });
   };
 
   const saveEvent = async (eventData: Partial<QuizEventDTO>) => {

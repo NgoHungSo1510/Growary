@@ -283,7 +283,7 @@ export default function BossCollectionManagement({
                                     })}
                                 </select>
                                 {(() => {
-                                    const picked = frames.find((f) => f.frameId === editCol?.rewardFrameId) ?? editCol?.rewardFrame;
+                                    const picked = editCol?.rewardFrameId ? (frames.find((f) => f.frameId === editCol.rewardFrameId) ?? editCol.rewardFrame) : null;
                                     if (!picked) return null;
                                     return (
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, padding: 8, borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--border)' }}>
