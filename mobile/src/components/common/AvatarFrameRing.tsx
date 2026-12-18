@@ -24,7 +24,7 @@ const CENTER = 50;
 
 export const AvatarFrameRing = React.memo<AvatarFrameRingProps>(
     ({ frameId, frame, size = 64, ringWidth, badgePosition = 'bottom-right', hideBadge = false, children }) => {
-        const [, setCatalogTick] = useState(0);
+        const [catalogTick, setCatalogTick] = useState(0);
         const animValue = useRef(new Animated.Value(0)).current;
 
         useEffect(() => {
@@ -36,7 +36,10 @@ export const AvatarFrameRing = React.memo<AvatarFrameRingProps>(
             return unsub;
         }, [frameId, frame?.colors?.length]);
 
-        const meta = useMemo(() => resolveAvatarFrameMeta(frameId, frame), [frameId, frame]);
+        const meta = useMemo(() => {
+            void catalogTick;
+            return resolveAvatarFrameMeta(frameId, frame);
+        }, [frameId, frame, catalogTick]);
         const isAnimated = meta?.visualMode === 'animated' && meta.animationType !== 'none';
         const animationType = meta?.animationType ?? 'none';
 

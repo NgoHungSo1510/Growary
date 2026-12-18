@@ -25,7 +25,7 @@ export const CollectionGroupSection: React.FC<CollectionGroupSectionProps> = Rea
         const themeColor = collection.themeColor || '#8B5CF6';
         const canClaim = userProgress.isCompleted && !userProgress.bonusTicketsClaimed;
         const totalCount = userProgress.totalCount || bosses.length;
-        const [, setCatalogTick] = useState(0);
+        const [catalogTick, setCatalogTick] = useState(0);
 
         useEffect(() => {
             if (!collection.rewardFrameId || collection.rewardFrame?.colors?.length) return undefined;
@@ -34,10 +34,10 @@ export const CollectionGroupSection: React.FC<CollectionGroupSectionProps> = Rea
             return unsub;
         }, [collection.rewardFrameId, collection.rewardFrame?.colors?.length]);
 
-        const rewardFrameMeta = useMemo(
-            () => resolveAvatarFrameMeta(collection.rewardFrameId, collection.rewardFrame),
-            [collection.rewardFrameId, collection.rewardFrame]
-        );
+        const rewardFrameMeta = useMemo(() => {
+            void catalogTick;
+            return resolveAvatarFrameMeta(collection.rewardFrameId, collection.rewardFrame);
+        }, [collection.rewardFrameId, collection.rewardFrame, catalogTick]);
         const rarityBadge = rewardFrameMeta ? getFrameRarityMeta(rewardFrameMeta.rarity) : null;
 
         const sortedBosses = useMemo(
