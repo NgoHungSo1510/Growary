@@ -8,6 +8,7 @@ import {
   QuizQuestionsTable,
   QuizStatsView,
   QuizWeeklyConfigBar,
+  QuizStreakConfigPanel,
 } from '../components/quiz';
 import { ConfirmModal } from '../components/common';
 import { useQuizAdmin, QuizAdminTab, QUESTIONS_PAGE_LIMIT } from '../hooks/useQuizAdmin';
@@ -124,8 +125,10 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
             onCreateWeekly={quiz.createWeeklyEvent}
             onSchedule3Months={quiz.scheduleThreeMonths}
           />
+          <QuizStreakConfigPanel />
           <QuizEventsTable
             events={quiz.events}
+            topics={quiz.topics}
             busyEventId={quiz.busyEventId}
             onEdit={(ev) => quiz.openEventModal(ev)}
             onViewStats={(id) => { setTab('stats'); void quiz.loadStats(id); }}
@@ -179,6 +182,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
       <QuizEventModal
         isOpen={quiz.showEventModal}
         event={quiz.editEvent}
+        topics={quiz.topics}
         mysteryBoxes={quiz.mysteryBoxes}
         error={quiz.modalError}
         onClose={quiz.closeEventModal}

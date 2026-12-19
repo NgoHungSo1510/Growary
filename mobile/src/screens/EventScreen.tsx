@@ -243,32 +243,34 @@ export default function EventScreen({ navigation }: any) {
                     </LinearGradient>
                 </TouchableOpacity>
 
-                {/* Concept 4: Bộ Sưu Tập */}
+                {/* Concept 4: Bộ Sưu Tập (Coming Soon) */}
                 <TouchableOpacity
                     style={styles.cardContainer}
-                    activeOpacity={0.8}
+                    activeOpacity={0.85}
                     onPress={() => navigation.navigate('Collection')}
                 >
                     <LinearGradient
-                        colors={['#10b981', '#047857']}
+                        colors={['#64748B', '#475569']}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={styles.cardGradient}
                     >
                         <View style={styles.contentWrap}>
-                            <View style={[styles.iconBox, { backgroundColor: 'rgba(255, 255, 255, 0.2)' }]}>
-                                <MaterialIcons name="collections-bookmark" size={40} color="#FFF" />
+                            <View style={[styles.iconBox, { backgroundColor: 'rgba(255, 255, 255, 0.16)' }]}>
+                                <MaterialIcons name="lock" size={36} color="#FFF" />
                             </View>
                             <View style={styles.textContainer}>
-                                <Text style={styles.cardTitle}>Bộ Sưu Tập</Text>
-                                <Text style={styles.cardSubtitle}>Concept 4</Text>
-                                <Text style={styles.cardDesc}>Chụp ảnh, thu thập và ghi lại vật phẩm theo chủ đề. AI xác nhận, nhận thưởng ngay!</Text>
+                                <Text style={styles.cardTitle}>Coming Soon</Text>
+                                <Text style={styles.cardSubtitle}>Bộ Sưu Tập • Đang nâng cấp</Text>
+                                <Text style={styles.cardDesc}>
+                                    Tính năng đang được cải cách để mang lại trải nghiệm mới hấp dẫn hơn. Hẹn gặp bạn trong bản cập nhật tới!
+                                </Text>
                             </View>
                             <View style={styles.actionBtn}>
                                 <MaterialIcons name="chevron-right" size={24} color="#FFF" />
                             </View>
                         </View>
-                        <MaterialIcons name="eco" size={100} color="rgba(255,255,255,0.05)" style={styles.bgIcon} />
+                        <MaterialIcons name="lock-outline" size={100} color="rgba(255,255,255,0.06)" style={styles.bgIcon} />
                     </LinearGradient>
                 </TouchableOpacity>
 

@@ -1,8 +1,9 @@
-import React from 'react';
-import { QuizEventDTO, QuizEventStatus } from '@shared';
+import React, { useMemo } from 'react';
+import { QuizEventDTO, QuizEventStatus, QuizTopicAdminDTO } from '@shared';
 
 interface QuizEventsTableProps {
   events: QuizEventDTO[];
+  topics?: QuizTopicAdminDTO[];
   busyEventId?: string | null;
   onEdit: (ev: QuizEventDTO) => void;
   onViewStats: (id: string) => void;
@@ -20,6 +21,7 @@ const STATUS_BADGE: Record<QuizEventStatus, { cls: string; label: string }> = {
 
 export const QuizEventsTable: React.FC<QuizEventsTableProps> = ({
   events,
+  topics,
   busyEventId,
   onEdit,
   onViewStats,
@@ -27,6 +29,28 @@ export const QuizEventsTable: React.FC<QuizEventsTableProps> = ({
   onDistributeRewards,
   onDelete,
 }) => {
+  const topicNameMap = useMemo(
+    () => new Map<string, string>((topics ?? []).map((t) => [t._id, t.name])),
+    [topics]
+  );
+
+  const getTopicSummary = (ev: QuizEventDTO): { label: string; title?: string; isAll: boolean } => {
+    const ids = ev.topicIds ?? [];
+    if (ids.length === 0) return { label: '📚 Tất cả chủ đề', isAll: true };
+    const names =
+      ev.topicNames && ev.topicNames.length > 0
+        ? ev.topicNames
+        : ids.map((id) => topicNameMap.get(id)).filter((n): n is string => Boolean(n));
+    if (ids.length === 1) {
+      return { label: `📚 1 chuyên đề: ${names[0] || '1 chủ đề'}`, title: names[0], isAll: false };
+    }
+    return {
+      label: `📚 ${ids.length} chủ đề`,
+      title: names.length > 0 ? names.join(', ') : undefined,
+      isAll: false,
+    };
+  };
+
   return (
     <div className="table-wrapper">
       <table className="table">
@@ -35,7 +59,7 @@ export const QuizEventsTable: React.FC<QuizEventsTableProps> = ({
             <th>Tên sự kiện</th>
             <th>Thời gian</th>
             <th>Trạng thái</th>
-            <th>Xu/câu</th>
+            <th>Cấu hình</th>
             <th>Lượt/user</th>
             <th>Thao tác</th>
           </tr>
@@ -46,6 +70,7 @@ export const QuizEventsTable: React.FC<QuizEventsTableProps> = ({
             const isExpired = new Date(ev.endTime).getTime() <= Date.now();
             const statusMeta = STATUS_BADGE[ev.status] ?? STATUS_BADGE.upcoming;
             const hasWeeklyRewards = Boolean(ev.isWeekly || ev.weeklyRewards);
+            const topicSummary = getTopicSummary(ev);
 
             return (
               <tr key={ev._id}>
@@ -77,7 +102,24 @@ export const QuizEventsTable: React.FC<QuizEventsTableProps> = ({
                     )}
                   </div>
                 </td>
-                <td>{ev.rewardPerCorrect} 🪙</td>
+                <td>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                    <div style={{ fontSize: 12, fontWeight: 600 }}>
+                      ❓ {ev.questionsPerAttempt} câu • {ev.rewardPerCorrect} 🪙/câu
+                    </div>
+                    <span
+                      className="badge"
+                      title={topicSummary.title}
+                      style={{
+                        background: topicSummary.isAll ? '#F1F5F9' : '#EEF2FF',
+                        color: topicSummary.isAll ? 'var(--text-secondary)' : '#3730A3',
+                        fontSize: 11,
+                      }}
+                    >
+                      {topicSummary.label}
+                    </span>
+                  </div>
+                </td>
                 <td>{ev.maxAttemptsPerUser} lượt</td>
                 <td>
                   <div className="table-actions" style={{ flexWrap: 'wrap' }}>

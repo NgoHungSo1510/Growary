@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { QuizEventDTO, QuizEventStatus } from '@shared';
+import { QuizEventDTO, QuizEventStatus, QuizTopicAdminDTO } from '@shared';
 import { GachaMysteryBoxOption } from '../../services/gachaAdminService';
 import { QuizWeeklyRewardsFields } from './QuizWeeklyRewardsFields';
 import { QuizModalError } from './QuizModalError';
@@ -7,6 +7,7 @@ import { QuizModalError } from './QuizModalError';
 interface QuizEventModalProps {
   isOpen: boolean;
   event: Partial<QuizEventDTO> | null;
+  topics?: QuizTopicAdminDTO[];
   mysteryBoxes: GachaMysteryBoxOption[];
   error?: string | null;
   onClose: () => void;
@@ -46,6 +47,7 @@ const TEXT_FIELDS: { label: string; key: keyof QuizEventDTO; type: 'text' | 'num
 export const QuizEventModal: React.FC<QuizEventModalProps> = ({
   isOpen,
   event,
+  topics = [],
   mysteryBoxes,
   error,
   onClose,
@@ -55,6 +57,17 @@ export const QuizEventModal: React.FC<QuizEventModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen || !event) return null;
+
+  const selectedTopicIds = event.topicIds ?? [];
+
+  const toggleTopicId = (topicId: string) => {
+    onChange((prev) => {
+      if (!prev) return prev;
+      const cur = prev.topicIds ?? [];
+      const next = cur.includes(topicId) ? cur.filter((id) => id !== topicId) : [...cur, topicId];
+      return { ...prev, topicIds: next };
+    });
+  };
 
   const handleSave = async () => {
     try {
@@ -139,6 +152,57 @@ export const QuizEventModal: React.FC<QuizEventModalProps> = ({
               />
             </div>
           ))}
+
+          {topics.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 8, border: '1px solid var(--card-border)', background: 'var(--content-bg)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <label style={{ fontSize: 13, fontWeight: 700 }}>
+                  📚 Chủ đề áp dụng <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>(để trống = tất cả chủ đề)</span>
+                </label>
+                {selectedTopicIds.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => onChange((prev) => (prev ? { ...prev, topicIds: [] } : prev))}
+                  >
+                    Bỏ chọn ({selectedTopicIds.length})
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 6, maxHeight: 140, overflowY: 'auto' }}>
+                {topics.map((topic) => {
+                  const checked = selectedTopicIds.includes(topic._id);
+                  return (
+                    <label
+                      key={topic._id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                        padding: '4px 8px',
+                        borderRadius: 6,
+                        cursor: 'pointer',
+                        border: `1px solid ${checked ? 'var(--info)' : 'var(--card-border)'}`,
+                        background: checked ? 'var(--info-light)' : 'var(--card-bg)',
+                        opacity: topic.isActive ? 1 : 0.6,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleTopicId(topic._id)}
+                        style={{ width: 'auto', margin: 0 }}
+                      />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {topic.name} ({topic.questionCount})
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <QuizWeeklyRewardsFields
             weeklyRewards={event.weeklyRewards}

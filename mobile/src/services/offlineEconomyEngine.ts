@@ -7,7 +7,7 @@ import {
     getPendingDeltasSummary,
     SNAPSHOT_KEYS,
 } from './offlineSnapshotStore';
-import { enqueueOfflineAction } from './offlineSyncService';
+import { enqueueOfflineAction, generateIdempotencyKey } from './offlineSyncService';
 import { cancelTaskNotificationsOnComplete } from './notifications';
 import { DailyPlan, DailyTask, PenaltyConfig, SeasonPassMyProgressResponse, User } from '../types';
 import { evaluateVaultUnlock, recalculatePassMetrics } from '../utils/seasonPassHelpers';
@@ -82,6 +82,7 @@ export async function applyOfflineTaskCompletion(params: {
     taskIndex: number;
     proofImageBase64?: string;
     userId?: string;
+    idempotencyKey?: string;
 }): Promise<{
     updatedPlan: DailyPlan;
     updatedUser: User | null;
@@ -214,7 +215,7 @@ export async function applyOfflineTaskCompletion(params: {
     // RV-07: Store proof image under a separate key ONLY if safe size & <= 5 pending proofs.
     // Never embed raw base64 inside the queue JSON! If storage fails or exceeds cap,
     // gracefully fall back to timestamp-only confirmation so the task is never marked late.
-    const idempotencyKey = `idem_task_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const idempotencyKey = params.idempotencyKey || generateIdempotencyKey();
     const MAX_OFFLINE_PROOF_CHARS = 350_000;
     const MAX_PENDING_PROOFS = 5;
     let proofStorageKey: string | undefined;

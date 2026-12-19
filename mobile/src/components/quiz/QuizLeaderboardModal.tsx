@@ -8,9 +8,14 @@ import {
     FlatList,
     Image,
     SafeAreaView,
+    StatusBar,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { QuizLeaderboardResponse, QuizLeaderboardEntry, QuizWeeklyRewardsDTO } from '@shared';
+import type {
+    QuizLeaderboardResponse,
+    QuizLeaderboardEntry,
+    QuizWeeklyRewardsDTO,
+} from '@shared';
 import { COLORS, SHADOWS } from '../../theme';
 import { ensureAvatarFrameCatalog } from '../../utils/avatarFrameMeta';
 import { AvatarFrameRing } from '../common/AvatarFrameRing';
@@ -29,14 +34,13 @@ interface RowProps {
 }
 
 const LeaderboardRow: React.FC<RowProps> = memo(({ entry, isCurrentUser }) => {
-    let rankBadgeColor = '#9CA3AF';
-    let rankTextColor = '#FFFFFF';
+    let rankBadgeColor = '#A1887F';
     if (entry.rank === 1) {
-        rankBadgeColor = '#F59E0B'; // Gold
+        rankBadgeColor = '#F59E0B';
     } else if (entry.rank === 2) {
-        rankBadgeColor = '#94A3B8'; // Silver
+        rankBadgeColor = '#94A3B8';
     } else if (entry.rank === 3) {
-        rankBadgeColor = '#D97706'; // Bronze
+        rankBadgeColor = '#D97706';
     }
 
     return (
@@ -47,9 +51,7 @@ const LeaderboardRow: React.FC<RowProps> = memo(({ entry, isCurrentUser }) => {
             ]}
         >
             <View style={[styles.rankBadge, { backgroundColor: rankBadgeColor }]}>
-                <Text style={[styles.rankText, { color: rankTextColor }]}>
-                    {entry.rank}
-                </Text>
+                <Text style={styles.rankText}>{entry.rank}</Text>
             </View>
 
             <View style={styles.avatarContainer}>
@@ -76,7 +78,7 @@ const LeaderboardRow: React.FC<RowProps> = memo(({ entry, isCurrentUser }) => {
             </View>
 
             <View style={styles.scoreCol}>
-                <Text style={styles.scoreText}>{entry.totalScore}</Text>
+                <Text style={styles.scoreText}>{entry.totalScore.toLocaleString()}</Text>
                 <Text style={styles.scoreSubtext}>điểm</Text>
             </View>
         </View>
@@ -86,7 +88,7 @@ const LeaderboardRow: React.FC<RowProps> = memo(({ entry, isCurrentUser }) => {
 LeaderboardRow.displayName = 'LeaderboardRow';
 
 /**
- * Quiz leaderboard modal presenting competition rankings and pinned user progress.
+ * Warm Claymorphism full-screen Quiz leaderboard modal presenting rankings and pinned current-user progress.
  */
 export const QuizLeaderboardModal: React.FC<QuizLeaderboardModalProps> = ({
     visible,
@@ -118,18 +120,23 @@ export const QuizLeaderboardModal: React.FC<QuizLeaderboardModalProps> = ({
             onRequestClose={onClose}
         >
             <SafeAreaView style={styles.modalSafe}>
-                {/* Header */}
+                <StatusBar barStyle="dark-content" backgroundColor={COLORS.warmBg} />
+
+                {/* Warm Clay Header */}
                 <View style={styles.header}>
                     <View style={styles.headerTitleRow}>
-                        <MaterialIcons name="emoji-events" size={26} color="#F59E0B" />
+                        <View style={styles.trophyBadge}>
+                            <MaterialIcons name="emoji-events" size={22} color="#D97706" />
+                        </View>
                         <Text style={styles.headerTitle}>BẢNG VÀNG TRI THỨC</Text>
                     </View>
                     <TouchableOpacity
-                        activeOpacity={0.7}
+                        activeOpacity={0.75}
                         onPress={onClose}
                         style={styles.closeBtn}
+                        accessibilityLabel="Đóng bảng xếp hạng"
                     >
-                        <MaterialIcons name="close" size={24} color="#6B7280" />
+                        <MaterialIcons name="close" size={22} color={COLORS.clayText} />
                     </TouchableOpacity>
                 </View>
 
@@ -139,6 +146,7 @@ export const QuizLeaderboardModal: React.FC<QuizLeaderboardModalProps> = ({
                     keyExtractor={(item) => item.userId}
                     renderItem={renderItem}
                     contentContainerStyle={styles.listContent}
+                    showsVerticalScrollIndicator={false}
                     ListHeaderComponent={
                         weeklyRewards ? (
                             <QuizWeeklyRewardsBanner weeklyRewards={weeklyRewards} compact />
@@ -146,15 +154,17 @@ export const QuizLeaderboardModal: React.FC<QuizLeaderboardModalProps> = ({
                     }
                     ListEmptyComponent={
                         <View style={styles.emptyView}>
-                            <MaterialIcons name="leaderboard" size={56} color="#D1D5DB" />
-                            <Text style={styles.emptyText}>
-                                Chưa có người chơi nào hoàn thành lượt chơi trong sự kiện này.
-                            </Text>
+                            <View style={styles.emptyCard}>
+                                <MaterialIcons name="leaderboard" size={52} color={COLORS.clayAccent2} />
+                                <Text style={styles.emptyText}>
+                                    Chưa có người chơi nào hoàn thành lượt chơi trong sự kiện này.
+                                </Text>
+                            </View>
                         </View>
                     }
                 />
 
-                {/* Pinned Current User Card */}
+                {/* Pinned Current User Footer */}
                 {currentUser && (
                     <View style={styles.pinnedFooter}>
                         <Text style={styles.pinnedLabel}>XẾP HẠNG CỦA BẠN</Text>
@@ -167,51 +177,56 @@ export const QuizLeaderboardModal: React.FC<QuizLeaderboardModalProps> = ({
 };
 
 const styles = StyleSheet.create({
-    modalSafe: {
-        flex: 1,
-        backgroundColor: '#F8FAFC',
-    },
+    modalSafe: { flex: 1, backgroundColor: COLORS.warmBg },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: 20,
-        paddingVertical: 16,
-        borderBottomWidth: 1,
-        borderBottomColor: '#E2E8F0',
-        backgroundColor: '#FFFFFF',
+        paddingHorizontal: 18,
+        paddingVertical: 14,
+        borderBottomWidth: 1.5,
+        borderBottomColor: 'rgba(93, 64, 55, 0.12)',
+        backgroundColor: COLORS.warmBg,
     },
-    headerTitleRow: {
-        flexDirection: 'row',
+    headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    trophyBadge: {
+        width: 36,
+        height: 36,
+        borderRadius: 12,
+        backgroundColor: COLORS.clayInset,
         alignItems: 'center',
-        gap: 8,
+        justifyContent: 'center',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.7)',
     },
-    headerTitle: {
-        fontSize: 18,
-        fontWeight: '900',
-        color: COLORS.clayText,
-        letterSpacing: 0.5,
-    },
+    headerTitle: { fontSize: 17, fontWeight: '900', color: COLORS.clayText, letterSpacing: 0.4 },
     closeBtn: {
-        padding: 4,
+        width: 36,
+        height: 36,
+        borderRadius: 12,
+        backgroundColor: COLORS.clayCard,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.6)',
+        ...SHADOWS.clayLight,
     },
-    listContent: {
-        padding: 16,
-        paddingBottom: 24,
-    },
+    listContent: { padding: 16, paddingBottom: 24 },
     rowContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#FFFFFF',
-        borderRadius: 16,
+        backgroundColor: COLORS.tileBg,
+        borderRadius: 18,
         padding: 12,
-        marginBottom: 8,
+        marginBottom: 10,
+        borderWidth: 1.5,
+        borderColor: 'rgba(253, 195, 161, 0.6)',
         ...SHADOWS.clayLight,
     },
     currentUserHighlight: {
         borderWidth: 2,
-        borderColor: COLORS.quizPrimary,
-        backgroundColor: '#EFF6FF',
+        borderColor: COLORS.clayAccent2,
+        backgroundColor: '#FFE8DD',
     },
     rankBadge: {
         width: 32,
@@ -221,84 +236,59 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         marginRight: 10,
     },
-    rankText: {
-        fontSize: 14,
-        fontWeight: '900',
-    },
-    avatarContainer: {
-        marginRight: 12,
-    },
-    avatarImage: {
-        width: '100%',
-        height: '100%',
-        borderRadius: 20,
-    },
+    rankText: { fontSize: 14, fontWeight: '900', color: '#FFFFFF' },
+    avatarContainer: { marginRight: 12 },
+    avatarImage: { width: '100%', height: '100%', borderRadius: 20 },
     avatarFallback: {
         width: '100%',
         height: '100%',
         borderRadius: 20,
-        backgroundColor: COLORS.quizPrimary,
+        backgroundColor: COLORS.clayAccent2,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    avatarFallbackText: {
-        color: '#FFFFFF',
-        fontSize: 16,
-        fontWeight: '800',
-    },
-    userCol: {
-        flex: 1,
-    },
-    usernameText: {
-        fontSize: 15,
-        fontWeight: '800',
-        color: COLORS.clayText,
-        marginBottom: 2,
-    },
-    streakSubtext: {
-        fontSize: 12,
-        color: '#F97316',
-        fontWeight: '600',
-    },
-    scoreCol: {
-        alignItems: 'flex-end',
-    },
-    scoreText: {
-        fontSize: 16,
-        fontWeight: '900',
-        color: COLORS.quizPrimary,
-    },
-    scoreSubtext: {
-        fontSize: 11,
-        color: '#6B7280',
-    },
-    emptyView: {
+    avatarFallbackText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+    userCol: { flex: 1 },
+    usernameText: { fontSize: 15, fontWeight: '800', color: COLORS.clayText, marginBottom: 2 },
+    streakSubtext: { fontSize: 12, color: '#EA580C', fontWeight: '700' },
+    scoreCol: { alignItems: 'flex-end' },
+    scoreText: { fontSize: 16, fontWeight: '900', color: COLORS.clayAccent2 },
+    scoreSubtext: { fontSize: 11, fontWeight: '600', color: 'rgba(93, 64, 55, 0.65)' },
+    emptyView: { paddingVertical: 48, paddingHorizontal: 12 },
+    emptyCard: {
         alignItems: 'center',
         justifyContent: 'center',
-        paddingVertical: 60,
+        backgroundColor: COLORS.clayCard,
+        borderRadius: 22,
+        paddingVertical: 32,
         paddingHorizontal: 20,
+        borderWidth: 1.5,
+        borderColor: 'rgba(255, 255, 255, 0.6)',
+        ...SHADOWS.clayLight,
     },
     emptyText: {
         marginTop: 12,
         fontSize: 14,
-        color: '#9CA3AF',
+        fontWeight: '700',
+        color: COLORS.clayText,
         textAlign: 'center',
         lineHeight: 20,
     },
     pinnedFooter: {
-        backgroundColor: '#FFFFFF',
-        borderTopWidth: 1,
-        borderTopColor: '#E2E8F0',
+        backgroundColor: COLORS.clayCard,
+        borderTopWidth: 1.5,
+        borderTopColor: 'rgba(255, 255, 255, 0.65)',
         paddingHorizontal: 16,
-        paddingTop: 10,
+        paddingTop: 12,
         paddingBottom: 16,
         ...SHADOWS.clay,
     },
     pinnedLabel: {
-        fontSize: 12,
-        fontWeight: '800',
-        color: '#6B7280',
-        marginBottom: 6,
-        letterSpacing: 0.5,
+        fontSize: 11,
+        fontWeight: '900',
+        color: COLORS.clayText,
+        marginBottom: 8,
+        letterSpacing: 0.6,
+        opacity: 0.85,
     },
 });

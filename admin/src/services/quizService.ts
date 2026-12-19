@@ -3,12 +3,18 @@ import {
     QuizDifficulty,
     QuizEventDTO,
     QuizEventStatus,
+    QuizRewardQueueSlotDTO,
     QuizTopicAdminDTO,
     QuizTopicDTO,
     QuizQuestionAdminDTO,
     QuizWeeklyAutoConfigDTO,
+    QuizStreakRewardConfigDTO,
     QuizScheduleThreeMonthsResponseDTO,
 } from '@shared';
+
+export type CreateWeeklyQuizEventResponse =
+    | { requiresConfirmation?: false; message?: string; event: QuizEventDTO; consumedSlotId?: string }
+    | { requiresConfirmation: true; message: string; pendingSlot: QuizRewardQueueSlotDTO };
 
 export interface QuizEventStatsDTO {
     totalPlayers: number;
@@ -227,12 +233,37 @@ export const quizService = {
     },
 
     /**
-     * Manually creates the current VN week's quiz contest with default Top 1-2-3 rewards.
+     * Reads the Admin-configurable quiz streak milestones and perfect/speed bonus configuration.
      *
-     * @returns Created weekly quiz event DTO
+     * @returns Object containing normalized QuizStreakRewardConfigDTO
      */
-    async createWeeklyEvent(): Promise<{ event: QuizEventDTO }> {
-        return httpClient.post<{ event: QuizEventDTO }>('/admin/quiz/events/create-weekly');
+    async getStreakConfig(): Promise<{ config: QuizStreakRewardConfigDTO }> {
+        return httpClient.get<{ config: QuizStreakRewardConfigDTO }>('/admin/quiz/streak-config');
+    },
+
+    /**
+     * Updates the Admin-configurable quiz streak milestones and perfect/speed bonus configuration.
+     *
+     * @param data Validated QuizStreakRewardConfigDTO payload
+     * @returns Confirmation message and normalized saved config
+     */
+    async updateStreakConfig(
+        data: QuizStreakRewardConfigDTO
+    ): Promise<{ message: string; config: QuizStreakRewardConfigDTO }> {
+        return httpClient.put<{ message: string; config: QuizStreakRewardConfigDTO }>(
+            '/admin/quiz/streak-config',
+            data
+        );
+    },
+
+    /**
+     * Manually creates the current VN week's quiz contest using the oldest queued reward slot (201)
+     * or returns a pending_confirm preview slot when the reward queue is empty (202).
+     *
+     * @returns Created weekly quiz event or pending confirmation slot payload
+     */
+    async createWeeklyEvent(): Promise<CreateWeeklyQuizEventResponse> {
+        return httpClient.post<CreateWeeklyQuizEventResponse>('/admin/quiz/events/create-weekly');
     },
 
     /**

@@ -20,7 +20,7 @@ interface AvatarFramePickerModalProps {
     onFrameChanged: () => Promise<unknown>;
 }
 
-type FilterKey = 'owned' | 'all' | 'chest' | 'gacha' | 'event';
+type FilterKey = 'owned' | 'all' | 'chest' | 'gacha' | 'event' | 'vip';
 
 const FILTER_CHIPS: Array<{ key: FilterKey; label: string }> = [
     { key: 'owned', label: 'Đã sở hữu' },
@@ -28,6 +28,7 @@ const FILTER_CHIPS: Array<{ key: FilterKey; label: string }> = [
     { key: 'chest', label: 'Rương' },
     { key: 'gacha', label: 'Vòng Quay' },
     { key: 'event', label: 'Sự Kiện' },
+    { key: 'vip', label: '👑 Hạng Thương Gia' },
 ];
 const DEFAULT_AVATAR = 'https://cdn3d.iconscout.com/3d/premium/thumb/cute-robot-waving-hand-6332707-5209353.png';
 

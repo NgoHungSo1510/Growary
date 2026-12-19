@@ -120,6 +120,7 @@ export const AvatarFrameModal: React.FC<AvatarFrameModalProps> = ({ isOpen, edit
                             <option value="gacha">Khung Vòng Quay (gacha)</option>
                             <option value="event">Khung Sự Kiện (event)</option>
                             <option value="season_pass">Sổ Sứ Mệnh (season_pass)</option>
+                            <option value="vip">👑 Hạng Thương Gia (vip)</option>
                         </select>
                     </div>
                     <div>

@@ -5,6 +5,7 @@ import { COLORS } from '../theme';
 import { apiService } from '../services/api';
 import { isServerReachable } from '../services/serverReachability';
 import { applyOfflineTaskCompletion } from '../services/offlineEconomyEngine';
+import { flushOfflineQueue, generateIdempotencyKey } from '../services/offlineSyncService';
 import { getCachedSnapshot, setCachedSnapshot, SNAPSHOT_KEYS } from '../services/offlineSnapshotStore';
 import { useAuth } from '../context/AuthContext';
 import { AnimatedQuestCard } from './task/AnimatedQuestCard';
@@ -88,7 +89,8 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
     const completeOffline = async (
         taskToComplete: DailyTask,
         realIndex: number,
-        base64Image?: string
+        base64Image?: string,
+        idempotencyKey?: string
     ): Promise<void> => {
         const safePlan = buildSafePlan();
         const { updatedPlan, optimisticRewards } = await applyOfflineTaskCompletion({
@@ -96,6 +98,7 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
             taskIndex: realIndex,
             proofImageBase64: base64Image,
             userId: user?._id,
+            idempotencyKey,
         });
 
         onPlanUpdated(updatedPlan, optimisticRewards, realIndex);
@@ -116,23 +119,22 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
         const realIndex = tasks.findIndex((t) => t._id === taskToComplete?._id);
         if (!taskToComplete || realIndex === -1) return;
 
+        const idempotencyKey = generateIdempotencyKey();
         setLoadingIndex(index);
         try {
-            // If server is known unreachable, complete immediately offline (< 50ms)
             if (!isServerReachable()) {
-                await completeOffline(taskToComplete, realIndex, base64Image);
+                await completeOffline(taskToComplete, realIndex, base64Image, idempotencyKey);
                 return;
             }
 
-            // Try online completion with safe offline fallback (single queue on fallback)
-            const res = await apiService.completeTaskWithProofOfflineSafe(
-                planId,
-                realIndex,
-                base64Image
-            );
+            const res = await apiService.completeTaskWithProofOfflineSafe(planId, realIndex, base64Image, {
+                idempotencyKey,
+                deadlineMs: 2000,
+            });
 
             if (res.offlineQueued) {
-                await completeOffline(taskToComplete, realIndex, base64Image);
+                await completeOffline(taskToComplete, realIndex, base64Image, idempotencyKey);
+                void flushOfflineQueue(user?._id);
                 return;
             }
 
@@ -166,8 +168,8 @@ export const QuestListContent: React.FC<QuestListContentProps> = ({
                 latePercentage,
             });
         } catch {
-            // On unexpected network/server error, complete offline safely without crashing
-            await completeOffline(taskToComplete, realIndex, base64Image);
+            await completeOffline(taskToComplete, realIndex, base64Image, idempotencyKey);
+            void flushOfflineQueue(user?._id);
         } finally {
             setLoadingIndex(null);
         }
