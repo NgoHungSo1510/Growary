@@ -41,11 +41,12 @@ export interface UseQuizReturn {
     streakCount: number;
     result: QuizCompleteResult | null;
     leaderboard: QuizLeaderboardResponse | null;
+    leaderboardLoading: boolean;
     isBusy: boolean;
     start: () => Promise<void>;
     answer: (index: number) => Promise<void>;
     backToLobby: () => Promise<void>;
-    loadLeaderboard: () => Promise<void>;
+    loadLeaderboard: (eventIdOverride?: string, silent?: boolean) => Promise<void>;
 }
 
 // Countdown 3s + Reveal 3s = 6s transition. Server grace is 5s.
@@ -72,6 +73,7 @@ export function useQuiz(): UseQuizReturn {
     const [streakCount, setStreakCount] = useState<number>(0);
     const [result, setResult] = useState<QuizCompleteResult | null>(null);
     const [leaderboard, setLeaderboard] = useState<QuizLeaderboardResponse | null>(null);
+    const [leaderboardLoading, setLeaderboardLoading] = useState<boolean>(() => Boolean(initialCachedStatus?.hasActiveEvent));
     const [isBusy, setIsBusy] = useState<boolean>(false);
 
     const statusRef = useRef<QuizStatusResponse | null>(initialCachedStatus);
@@ -98,6 +100,18 @@ export function useQuiz(): UseQuizReturn {
         if (transitionTimeoutRef.current) { clearTimeout(transitionTimeoutRef.current); transitionTimeoutRef.current = null; }
     }, []);
 
+    const loadLeaderboard = useCallback(async (eventIdOverride?: string, silent = false) => {
+        try {
+            if (isMountedRef.current) setLeaderboardLoading(true);
+            const data = await quizService.getLeaderboard(eventIdOverride ?? statusRef.current?.event?._id);
+            if (isMountedRef.current) setLeaderboard(data);
+        } catch (error) {
+            if (isMountedRef.current && !silent) showApiError(error, 'Không thể tải Bảng Vàng');
+        } finally {
+            if (isMountedRef.current) setLeaderboardLoading(false);
+        }
+    }, []);
+
     const fetchStatus = useCallback(async () => {
         try {
             const cachedStatus = await getCachedSnapshot<QuizStatusResponse>(SNAPSHOT_KEYS.QUIZ_STATUS);
@@ -108,41 +122,38 @@ export function useQuiz(): UseQuizReturn {
             }
 
             // Refresh status & offline pack in background without blocking the Start button if cached
-            const [res, packRes] = await Promise.allSettled([
-                quizService.getStatus(),
-                quizService.getOfflinePack(),
-            ]);
+            const [res, packRes] = await Promise.allSettled([quizService.getStatus(), quizService.getOfflinePack()]);
 
             if (res.status === 'fulfilled' && isMountedRef.current) {
                 statusRef.current = res.value;
                 setStatus(res.value);
                 setPhase('lobby');
                 if (res.value.hasActiveEvent) {
+                    void loadLeaderboard(res.value.event?._id, true);
                     await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS, res.value);
                 } else {
+                    setLeaderboard(null);
+                    setLeaderboardLoading(false);
                     await removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS);
                 }
             } else if (res.status === 'rejected' && isMountedRef.current) {
                 setPhase('lobby');
-                if (!statusRef.current) {
-                    showApiError(res.reason, 'Không thể tải trạng thái trắc nghiệm');
-                }
+                setLeaderboardLoading(false);
+                if (!statusRef.current) showApiError(res.reason, 'Không thể tải trạng thái trắc nghiệm');
             }
 
             if (packRes.status === 'fulfilled') {
-                if (packRes.value.hasActiveEvent) {
-                    await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK, packRes.value);
-                } else {
-                    await removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK);
-                }
+                if (packRes.value.hasActiveEvent) await setCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK, packRes.value);
+                else await removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_OFFLINE_PACK);
             }
         } catch (error) {
             if (isMountedRef.current) {
                 setPhase('lobby');
+                setLeaderboardLoading(false);
                 if (!statusRef.current) showApiError(error, 'Không thể tải trạng thái trắc nghiệm');
             }
         }
-    }, []);
+    }, [loadLeaderboard]);
 
     useEffect(() => {
         isMountedRef.current = true;
@@ -254,13 +265,12 @@ export function useQuiz(): UseQuizReturn {
                             offlineContextRef.current = null;
                         } else {
                             completeRes = await quizService.completeAttempt(currentSession.attemptId);
+                            void loadLeaderboard(undefined, true);
                             quizService
                                 .getStatus()
                                 .then((st) => {
                                     if (isMountedRef.current) setStatus(st);
-                                    if (!st.hasActiveEvent) {
-                                        void removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS);
-                                    }
+                                    if (!st.hasActiveEvent) void removeCachedSnapshot(SNAPSHOT_KEYS.QUIZ_STATUS);
                                 })
                                 .catch(() => undefined);
                         }
@@ -278,7 +288,7 @@ export function useQuiz(): UseQuizReturn {
         } catch (error) {
             if (isMountedRef.current) { showApiError(error, 'Không thể gửi đáp án'); isSubmittingRef.current = false; }
         }
-    }, [clearTimers, startQuestion, streakCount]);
+    }, [clearTimers, startQuestion, streakCount, loadLeaderboard]);
 
     const answer = useCallback(async (index: number) => {
         await submitAnswerInternal(index);
@@ -328,6 +338,7 @@ export function useQuiz(): UseQuizReturn {
 
             if (newSession.currentIndex >= newSession.questions.length) {
                 const completeRes = await quizService.completeAttempt(newSession.attemptId);
+                void loadLeaderboard(undefined, true);
                 if (isMountedRef.current) { setResult(completeRes); setPhase('result'); }
                 return;
             }
@@ -348,7 +359,7 @@ export function useQuiz(): UseQuizReturn {
         } finally {
             if (isMountedRef.current) setIsBusy(false);
         }
-    }, [isBusy, startQuestion]);
+    }, [isBusy, startQuestion, loadLeaderboard]);
 
     const backToLobby = useCallback(async () => {
         clearTimers();
@@ -361,23 +372,11 @@ export function useQuiz(): UseQuizReturn {
         await fetchStatus();
     }, [clearTimers, fetchStatus]);
 
-    const loadLeaderboard = useCallback(async () => {
-        try {
-            setIsBusy(true);
-            const data = await quizService.getLeaderboard(status?.event?._id);
-            if (isMountedRef.current) setLeaderboard(data);
-        } catch (error) {
-            if (isMountedRef.current) showApiError(error, 'Không thể tải Bảng Vàng');
-        } finally {
-            if (isMountedRef.current) setIsBusy(false);
-        }
-    }, [status?.event?._id]);
-
     const inactiveMessage = status && !status.hasActiveEvent ? QUIZ_INACTIVE_MESSAGE : null;
 
     return {
         phase, status, inactiveMessage, session, currentIndex, timeLeft, countdown,
-        selectedIndex, lastAnswer, streakCount, result, leaderboard,
+        selectedIndex, lastAnswer, streakCount, result, leaderboard, leaderboardLoading,
         isBusy, start, answer, backToLobby, loadLeaderboard,
     };
 }
