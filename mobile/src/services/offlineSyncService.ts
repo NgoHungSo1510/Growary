@@ -33,7 +33,10 @@ function getBatchQueueKey(userId?: string): string {
         : OFFLINE_BATCH_QUEUE_KEY;
 }
 
-function generateIdempotencyKey(): string {
+/**
+ * Generates a unique idempotency key shared across online attempts and offline sync batches.
+ */
+export function generateIdempotencyKey(): string {
     return `idem_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
 }
 
@@ -108,13 +111,17 @@ async function saveOfflineQueue(queue: OfflineQueueItem[], userId?: string): Pro
 /**
  * Đưa một hành động vào hàng đợi Offline khi máy chủ ngủ đông.
  */
-export async function enqueueOfflineAction(params: {
-    type: OfflineActionType;
-    payload: Record<string, unknown>;
-    idempotencyKey?: string;
-    userId?: string;
-}): Promise<OfflineQueueItem> {
-    const queue = await getOfflineQueue(params.userId);
+export async function enqueueOfflineAction(
+    params: {
+        type: OfflineActionType;
+        payload: Record<string, unknown>;
+        idempotencyKey?: string;
+        userId?: string;
+    },
+    userIdArg?: string
+): Promise<OfflineQueueItem> {
+    const resolvedUserId = params.userId ?? userIdArg;
+    const queue = await getOfflineQueue(resolvedUserId);
     const item: OfflineQueueItem = {
         idempotencyKey: params.idempotencyKey || generateIdempotencyKey(),
         type: params.type,
@@ -123,7 +130,7 @@ export async function enqueueOfflineAction(params: {
         retries: 0,
     };
     queue.push(item);
-    await saveOfflineQueue(queue, params.userId);
+    await saveOfflineQueue(queue, resolvedUserId);
     return item;
 }
 
@@ -143,10 +150,7 @@ export function applyOptimisticTaskToggle(
             completedAt: isCompleted ? new Date().toISOString() : undefined,
         };
     }
-    return {
-        ...plan,
-        tasks: nextTasks,
-    };
+    return { ...plan, tasks: nextTasks };
 }
 
 /**
@@ -173,31 +177,18 @@ async function handleShopRejectionRefund(action: OfflineQueueItem, reason?: stri
         if (invSnap) {
             const nextInventory = Array.isArray(invSnap.inventory) ? [...invSnap.inventory] : [];
             const nextVouchers = Array.isArray(invSnap.vouchers) ? [...invSnap.vouchers] : [];
-
-            const offlineCode =
-                typeof action.payload.offlineVoucherCode === 'string'
-                    ? action.payload.offlineVoucherCode
-                    : undefined;
-            const filteredVouchers = offlineCode
-                ? nextVouchers.filter((v) => v.code !== offlineCode)
-                : nextVouchers;
-
+            const offlineCode = typeof action.payload.offlineVoucherCode === 'string' ? action.payload.offlineVoucherCode : undefined;
+            const filteredVouchers = offlineCode ? nextVouchers.filter((v) => v.code !== offlineCode) : nextVouchers;
             const usedCoupons = Array.isArray(action.payload.usedCoupons)
                 ? (action.payload.usedCoupons as { type?: string; label?: string }[])
                 : [];
             for (const c of usedCoupons) {
                 if (!c?.type) continue;
                 const existingIdx = nextInventory.findIndex(
-                    (it) =>
-                        it.itemType === 'special_item' &&
-                        it.rewardForm === 'full' &&
-                        it.specialItem?.type === c.type
+                    (it) => it.itemType === 'special_item' && it.rewardForm === 'full' && it.specialItem?.type === c.type
                 );
                 if (existingIdx !== -1) {
-                    nextInventory[existingIdx] = {
-                        ...nextInventory[existingIdx],
-                        quantity: (nextInventory[existingIdx].quantity || 0) + 1,
-                    };
+                    nextInventory[existingIdx] = { ...nextInventory[existingIdx], quantity: (nextInventory[existingIdx].quantity || 0) + 1 };
                 } else {
                     nextInventory.push({
                         id: `refund_coupon_${c.type}_${Date.now()}`,
@@ -220,12 +211,7 @@ async function handleShopRejectionRefund(action: OfflineQueueItem, reason?: stri
                     });
                 }
             }
-
-            await setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, {
-                ...invSnap,
-                inventory: nextInventory,
-                vouchers: filteredVouchers,
-            });
+            await setCachedSnapshot(SNAPSHOT_KEYS.INVENTORY, { ...invSnap, inventory: nextInventory, vouchers: filteredVouchers });
         }
 
         Alert.alert(
@@ -237,15 +223,58 @@ async function handleShopRejectionRefund(action: OfflineQueueItem, reason?: stri
     }
 }
 
-/**
- * Đẩy toàn bộ hàng đợi Offline lên endpoint batch `POST /api/plans/offline-sync` khi máy chủ thức dậy.
- * Đối chiếu chi tiết từng action theo RV-02.
- */
-export async function flushOfflineQueue(userId?: string): Promise<{
+export interface FlushOfflineResult {
     syncedCount: number;
     remainingCount: number;
     latestPlan?: DailyPlan;
-}> {
+}
+
+let activeFlushPromise: Promise<FlushOfflineResult> | null = null;
+let pendingReflush = false;
+let pendingReflushUserId: string | undefined;
+
+/**
+ * Đẩy toàn bộ hàng đợi Offline lên endpoint batch `POST /api/plans/offline-sync` khi máy chủ thức dậy.
+ * Bảo vệ bằng single-flight mutex (nếu có yêu cầu mới đến khi đang flush sẽ tự chạy thêm 1 lượt nối tiếp).
+ */
+export function flushOfflineQueue(userId?: string): Promise<FlushOfflineResult> {
+    if (activeFlushPromise) {
+        pendingReflush = true;
+        if (userId !== undefined) pendingReflushUserId = userId;
+        return activeFlushPromise;
+    }
+
+    const run = async (): Promise<FlushOfflineResult> => {
+        let currentUserId = userId;
+        let totalSynced = 0;
+        let lastResult: FlushOfflineResult = { syncedCount: 0, remainingCount: 0 };
+        try {
+            while (true) {
+                pendingReflush = false;
+                pendingReflushUserId = undefined;
+                const res = await executeSingleFlush(currentUserId);
+                totalSynced += res.syncedCount;
+                lastResult = {
+                    syncedCount: totalSynced,
+                    remainingCount: res.remainingCount,
+                    latestPlan: res.latestPlan ?? lastResult.latestPlan,
+                };
+                if (!pendingReflush || (res.syncedCount === 0 && res.remainingCount > 0)) break;
+                currentUserId = pendingReflushUserId ?? currentUserId;
+            }
+            return lastResult;
+        } finally {
+            activeFlushPromise = null;
+            pendingReflush = false;
+            pendingReflushUserId = undefined;
+        }
+    };
+
+    activeFlushPromise = run();
+    return activeFlushPromise;
+}
+
+async function executeSingleFlush(userId?: string): Promise<FlushOfflineResult> {
     const queue = await getOfflineQueue(userId);
     if (queue.length === 0) {
         setGlobalSyncState({ isSyncing: false, pendingCount: 0 });
@@ -360,26 +389,10 @@ export async function flushOfflineQueue(userId?: string): Promise<{
             await AsyncStorage.setItem('cachedUserProfile', JSON.stringify(res.user)).catch(() => {});
         }
 
-        setGlobalSyncState({
-            isSyncing: false,
-            pendingCount: remainingQueue.length,
-            lastSyncedAt: new Date().toISOString(),
-        });
-
-        return {
-            syncedCount: appliedCount,
-            remainingCount: remainingQueue.length,
-            latestPlan: res.latestPlan,
-        };
+        setGlobalSyncState({ isSyncing: false, pendingCount: remainingQueue.length, lastSyncedAt: new Date().toISOString() });
+        return { syncedCount: appliedCount, remainingCount: remainingQueue.length, latestPlan: res.latestPlan };
     } catch {
-        setGlobalSyncState({
-            isSyncing: false,
-            isOffline: true,
-            pendingCount: queue.length,
-        });
-        return {
-            syncedCount: 0,
-            remainingCount: queue.length,
-        };
+        setGlobalSyncState({ isSyncing: false, isOffline: true, pendingCount: queue.length });
+        return { syncedCount: 0, remainingCount: queue.length };
     }
 }
