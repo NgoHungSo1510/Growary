@@ -19,7 +19,7 @@ const POOL_TABS: Array<{ key: PoolFilter; label: string }> = [
     { key: 'season_pass', label: 'Sổ Mùa' },
 ];
 const RARITY_COLOR: Record<AvatarFrameRarity, string> = { common: '#94A3B8', rare: '#38BDF8', epic: '#A855F7', legend: '#F59E0B' };
-const POOL_LABEL: Record<AvatarFrameSourcePool, string> = { chest: 'Rương', gacha: 'Vòng Quay', event: 'Sự Kiện', season_pass: 'Sổ Mùa' };
+const POOL_LABEL: Record<AvatarFrameSourcePool, string> = { chest: 'Rương', gacha: 'Vòng Quay', event: 'Sự Kiện', season_pass: 'Sổ Mùa', vip: 'Hạng Thương Gia' };
 const DEFAULT_ALERT_THRESHOLD = 80;
 
 export const AvatarFrameWarehouseTab: React.FC<AvatarFrameWarehouseTabProps> = ({ boxes }) => {

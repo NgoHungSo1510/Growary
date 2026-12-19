@@ -112,5 +112,6 @@ export function getFramePoolLabel(pool: AvatarFrameSourcePool): string {
         case 'gacha': return 'Vòng Quay';
         case 'event': return 'Sự Kiện';
         case 'season_pass': return 'Sổ Sứ Mệnh';
+        case 'vip': return 'Hạng Thương Gia';
     }
 }
