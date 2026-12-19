@@ -7,6 +7,7 @@ import {
     QuizQuestionPublic,
     QuizAnswerResult,
     QuizCompleteResult,
+    QuizStreakRewardConfigDTO,
 } from '../../../shared/types/quiz';
 import { enqueueOfflineAction } from '../services/offlineSyncService';
 import { applyOfflineCurrencyDelta } from '../services/offlineEconomyEngine';
@@ -110,7 +111,11 @@ export function sha256Hex(input: string): string {
 export function initOfflineQuizSession(
     cachedPack: OfflineQuizPackResponse,
     topicId?: string
-): { session: QuizSessionDTO; packBundle: OfflineQuizTopicBundle } {
+): {
+    session: QuizSessionDTO;
+    packBundle: OfflineQuizTopicBundle;
+    streakRewardConfig?: QuizStreakRewardConfigDTO;
+} {
     if (!cachedPack.bundles || cachedPack.bundles.length === 0) {
         throw new Error('Chưa có gói câu hỏi offline. Vui lòng kết nối mạng để tải về.');
     }
@@ -137,17 +142,23 @@ export function initOfflineQuizSession(
         expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     };
 
-    return { session, packBundle: bundle };
+    return {
+        session,
+        packBundle: bundle,
+        ...(cachedPack.streakRewardConfig ? { streakRewardConfig: cachedPack.streakRewardConfig } : {}),
+    };
 }
 
 /**
  * Verifies an answer against offline SHA-256 hashed answer and computes reward points.
+ * Uses Admin-configured `streakRewardConfig` when available, preserving legacy fallback when absent.
  */
 export async function verifyOfflineAnswer(
     question: OfflineQuizQuestionItem,
     selectedIndex: number,
     timeSpent: number,
-    currentStreak: number
+    currentStreak: number,
+    streakRewardConfig?: QuizStreakRewardConfigDTO
 ): Promise<{ answerResult: QuizAnswerResult; updatedStreak: number }> {
     let isCorrect = false;
     let correctIdx = -1;
@@ -164,8 +175,21 @@ export async function verifyOfflineAnswer(
     }
 
     const updatedStreak = isCorrect ? currentStreak + 1 : 0;
-    const speedBonusCoins = isCorrect ? (timeSpent <= 5 ? 5 : timeSpent <= 10 ? 2 : 0) : 0;
-    const streakBonusCoins = isCorrect ? (updatedStreak >= 5 ? 10 : updatedStreak >= 3 ? 5 : 0) : 0;
+    let speedBonusCoins = 0;
+    let streakBonusCoins = 0;
+
+    if (isCorrect) {
+        if (streakRewardConfig) {
+            speedBonusCoins = timeSpent <= 10 ? streakRewardConfig.speedBonusCoins : 0;
+            if (streakRewardConfig.enabled) {
+                const hit = streakRewardConfig.milestones.find((m) => m.streak === updatedStreak);
+                streakBonusCoins = hit ? hit.bonusCoins : 0;
+            }
+        } else {
+            speedBonusCoins = timeSpent <= 5 ? 5 : timeSpent <= 10 ? 2 : 0;
+            streakBonusCoins = updatedStreak >= 5 ? 10 : updatedStreak >= 3 ? 5 : 0;
+        }
+    }
 
     return {
         answerResult: {
@@ -182,7 +206,8 @@ export async function verifyOfflineAnswer(
 }
 
 /**
- * Finalizes offline quiz attempt, grants local coins/xp using event rewardPerCorrect, and queues batch action.
+ * Finalizes offline quiz attempt, grants local coins/xp using event rewardPerCorrect and optional streakRewardConfig,
+ * and queues batch action.
  */
 export async function completeOfflineQuizAttempt(params: {
     eventId: string;
@@ -192,6 +217,7 @@ export async function completeOfflineQuizAttempt(params: {
     startedAt: string;
     rewardPerCorrect?: number;
     userId?: string;
+    streakRewardConfig?: QuizStreakRewardConfigDTO;
 }): Promise<QuizCompleteResult> {
     const {
         eventId,
@@ -201,6 +227,7 @@ export async function completeOfflineQuizAttempt(params: {
         startedAt,
         rewardPerCorrect = 50,
         userId,
+        streakRewardConfig,
     } = params;
 
     let totalCorrect = 0;
@@ -215,7 +242,13 @@ export async function completeOfflineQuizAttempt(params: {
         const q = packBundle.questions.find((item) => item._id === ans.questionId);
         if (!q) continue;
 
-        const check = await verifyOfflineAnswer(q, ans.selectedIndex, ans.timeSpent, currentStreak);
+        const check = await verifyOfflineAnswer(
+            q,
+            ans.selectedIndex,
+            ans.timeSpent,
+            currentStreak,
+            streakRewardConfig
+        );
         currentStreak = check.updatedStreak;
         if (currentStreak > maxStreak) maxStreak = currentStreak;
 
@@ -230,14 +263,20 @@ export async function completeOfflineQuizAttempt(params: {
 
     const totalQuestions = answers.length;
     const coinsEarned = baseCoins + speedBonusCoins + streakBonusCoins;
-    const xpEarned = totalCorrect * 20;
     const isPerfect = totalCorrect === totalQuestions && totalQuestions > 0;
-    const perfectBonus = isPerfect ? { tickets: 1, message: 'Xuất sắc đạt điểm tối đa! +1 Vé Gacha' } : null;
+    const xpEarned = streakRewardConfig
+        ? totalCorrect * 10 + (isPerfect ? streakRewardConfig.perfectXpBonus : 0)
+        : totalCorrect * 20;
+    const perfectTickets = isPerfect ? (streakRewardConfig ? streakRewardConfig.perfectTickets : 1) : 0;
+    const perfectBonus =
+        perfectTickets > 0
+            ? { tickets: perfectTickets, message: `HOÀN HẢO! Nhận thêm ${perfectTickets} Vé Gacha!` }
+            : null;
 
     await applyOfflineCurrencyDelta({
         coinsDelta: coinsEarned,
         xpDelta: xpEarned,
-        ticketsDelta: perfectBonus ? 1 : 0,
+        ticketsDelta: perfectTickets,
     });
 
     await enqueueOfflineAction({

@@ -7,6 +7,7 @@ import {
     QuizTopicDTO,
     QuizQuestionAdminDTO,
     QuizWeeklyAutoConfigDTO,
+    QuizStreakRewardConfigDTO,
     QuizScheduleThreeMonthsResponseDTO,
 } from '@shared';
 
@@ -224,6 +225,30 @@ export const quizService = {
      */
     async updateWeeklyConfig(data: QuizWeeklyAutoConfigDTO): Promise<{ config: QuizWeeklyAutoConfigDTO }> {
         return httpClient.put<{ config: QuizWeeklyAutoConfigDTO }>('/admin/quiz/weekly-config', data);
+    },
+
+    /**
+     * Reads the Admin-configurable quiz streak milestones and perfect/speed bonus configuration.
+     *
+     * @returns Object containing normalized QuizStreakRewardConfigDTO
+     */
+    async getStreakConfig(): Promise<{ config: QuizStreakRewardConfigDTO }> {
+        return httpClient.get<{ config: QuizStreakRewardConfigDTO }>('/admin/quiz/streak-config');
+    },
+
+    /**
+     * Updates the Admin-configurable quiz streak milestones and perfect/speed bonus configuration.
+     *
+     * @param data Validated QuizStreakRewardConfigDTO payload
+     * @returns Confirmation message and normalized saved config
+     */
+    async updateStreakConfig(
+        data: QuizStreakRewardConfigDTO
+    ): Promise<{ message: string; config: QuizStreakRewardConfigDTO }> {
+        return httpClient.put<{ message: string; config: QuizStreakRewardConfigDTO }>(
+            '/admin/quiz/streak-config',
+            data
+        );
     },
 
     /**

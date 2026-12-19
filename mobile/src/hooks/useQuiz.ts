@@ -8,6 +8,7 @@ import {
     OfflineQuizPackResponse,
     OfflineQuizTopicBundle,
     OfflineQuizAttemptSyncPayload,
+    QuizStreakRewardConfigDTO,
 } from '@shared';
 import { quizService } from '../services/quizService';
 import { showApiError } from '../utils/errorHandler';
@@ -89,6 +90,7 @@ export function useQuiz(): UseQuizReturn {
         startedAt: string;
         eventId: string;
         rewardPerCorrect: number;
+        streakRewardConfig?: QuizStreakRewardConfigDTO;
     } | null>(null);
 
     const clearTimers = useCallback(() => {
@@ -196,7 +198,7 @@ export function useQuiz(): UseQuizReturn {
                 const offCtx = offlineContextRef.current;
                 const qItem = offCtx.packBundle.questions.find((q) => q._id === currentQuestion._id);
                 const check = qItem
-                    ? await verifyOfflineAnswer(qItem, optionIndex, timeSpent, streakCount)
+                    ? await verifyOfflineAnswer(qItem, optionIndex, timeSpent, streakCount, offCtx.streakRewardConfig)
                     : {
                           answerResult: {
                               isCorrect: optionIndex >= 0,
@@ -247,6 +249,7 @@ export function useQuiz(): UseQuizReturn {
                                 packBundle: offCtx.packBundle,
                                 startedAt: offCtx.startedAt,
                                 rewardPerCorrect: offCtx.rewardPerCorrect,
+                                streakRewardConfig: offCtx.streakRewardConfig,
                             });
                             offlineContextRef.current = null;
                         } else {
@@ -304,6 +307,9 @@ export function useQuiz(): UseQuizReturn {
                                 cachedPack.event?.rewardPerCorrect ??
                                 statusRef.current?.event?.rewardPerCorrect ??
                                 50,
+                            streakRewardConfig:
+                                offlineSetup.streakRewardConfig ??
+                                statusRef.current?.streakRewardConfig,
                         };
                     } else {
                         throw netErr;

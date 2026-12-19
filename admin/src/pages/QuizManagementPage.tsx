@@ -8,6 +8,7 @@ import {
   QuizQuestionsTable,
   QuizStatsView,
   QuizWeeklyConfigBar,
+  QuizStreakConfigPanel,
 } from '../components/quiz';
 import { ConfirmModal } from '../components/common';
 import { useQuizAdmin, QuizAdminTab, QUESTIONS_PAGE_LIMIT } from '../hooks/useQuizAdmin';
@@ -124,6 +125,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
             onCreateWeekly={quiz.createWeeklyEvent}
             onSchedule3Months={quiz.scheduleThreeMonths}
           />
+          <QuizStreakConfigPanel />
           <QuizEventsTable
             events={quiz.events}
             busyEventId={quiz.busyEventId}
