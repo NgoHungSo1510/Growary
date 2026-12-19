@@ -128,6 +128,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
           <QuizStreakConfigPanel />
           <QuizEventsTable
             events={quiz.events}
+            topics={quiz.topics}
             busyEventId={quiz.busyEventId}
             onEdit={(ev) => quiz.openEventModal(ev)}
             onViewStats={(id) => { setTab('stats'); void quiz.loadStats(id); }}
@@ -181,6 +182,7 @@ export default function QuizManagementPage({ embedded = false }: { embedded?: bo
       <QuizEventModal
         isOpen={quiz.showEventModal}
         event={quiz.editEvent}
+        topics={quiz.topics}
         mysteryBoxes={quiz.mysteryBoxes}
         error={quiz.modalError}
         onClose={quiz.closeEventModal}

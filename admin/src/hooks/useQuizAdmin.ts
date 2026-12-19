@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   QuizDifficulty,
   QuizEventDTO,
@@ -35,6 +36,7 @@ export interface QuizConfirmState {
  * @returns State slices and action handlers for QuizManagementPage
  */
 export function useQuizAdmin(activeTab: QuizAdminTab) {
+  const navigate = useNavigate();
   const [events, setEvents] = useState<QuizEventDTO[]>([]);
   const [topics, setTopics] = useState<QuizTopicAdminDTO[]>([]);
   const [mysteryBoxes, setMysteryBoxes] = useState<GachaMysteryBoxOption[]>([]);
@@ -130,38 +132,12 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
     if (activeTab === 'questions') void fetchQuestions();
   }, [activeTab, fetchQuestions]);
 
-  const openEventModal = (ev: Partial<QuizEventDTO> | null) => {
-    setModalError(null);
-    setEditEvent(ev);
-    setShowEventModal(true);
-  };
-
-  const closeEventModal = () => {
-    setModalError(null);
-    setShowEventModal(false);
-  };
-
-  const openTopicModal = (topic: Partial<QuizTopicDTO> | null) => {
-    setModalError(null);
-    setEditTopic(topic);
-    setShowTopicModal(true);
-  };
-
-  const closeTopicModal = () => {
-    setModalError(null);
-    setShowTopicModal(false);
-  };
-
-  const openQuestionModal = (question: Partial<QuizQuestionAdminDTO> | null) => {
-    setModalError(null);
-    setEditQuestion(question);
-    setShowQuestionModal(true);
-  };
-
-  const closeQuestionModal = () => {
-    setModalError(null);
-    setShowQuestionModal(false);
-  };
+  const openEventModal = (ev: Partial<QuizEventDTO> | null) => { setModalError(null); setEditEvent(ev); setShowEventModal(true); };
+  const closeEventModal = () => { setModalError(null); setShowEventModal(false); };
+  const openTopicModal = (topic: Partial<QuizTopicDTO> | null) => { setModalError(null); setEditTopic(topic); setShowTopicModal(true); };
+  const closeTopicModal = () => { setModalError(null); setShowTopicModal(false); };
+  const openQuestionModal = (question: Partial<QuizQuestionAdminDTO> | null) => { setModalError(null); setEditQuestion(question); setShowQuestionModal(true); };
+  const closeQuestionModal = () => { setModalError(null); setShowQuestionModal(false); };
 
   const updateWeeklyConfig = async (next: QuizWeeklyAutoConfigDTO): Promise<boolean> => {
     try {
@@ -182,6 +158,14 @@ export function useQuizAdmin(activeTab: QuizAdminTab) {
     try {
       setCreatingWeekly(true);
       const res = await quizService.createWeeklyEvent();
+      if (res.requiresConfirmation) {
+        const msg = res.message || 'Hàng chờ thưởng Quiz đang trống — vui lòng kiểm tra/reroll và chốt thưởng trước khi tạo cuộc thi.';
+        window.alert(msg);
+        navigate(`/events?tab=reward-pool&subtab=quiz&pendingSlotId=${res.pendingSlot._id}`, {
+          state: { pendingNotice: msg },
+        });
+        return;
+      }
       setNotice({ type: 'success', text: `Đã tạo cuộc thi tuần: "${res.event.title}"` });
       await fetchMeta();
     } catch (err: unknown) {

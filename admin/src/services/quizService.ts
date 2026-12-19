@@ -3,6 +3,7 @@ import {
     QuizDifficulty,
     QuizEventDTO,
     QuizEventStatus,
+    QuizRewardQueueSlotDTO,
     QuizTopicAdminDTO,
     QuizTopicDTO,
     QuizQuestionAdminDTO,
@@ -10,6 +11,10 @@ import {
     QuizStreakRewardConfigDTO,
     QuizScheduleThreeMonthsResponseDTO,
 } from '@shared';
+
+export type CreateWeeklyQuizEventResponse =
+    | { requiresConfirmation?: false; message?: string; event: QuizEventDTO; consumedSlotId?: string }
+    | { requiresConfirmation: true; message: string; pendingSlot: QuizRewardQueueSlotDTO };
 
 export interface QuizEventStatsDTO {
     totalPlayers: number;
@@ -252,12 +257,13 @@ export const quizService = {
     },
 
     /**
-     * Manually creates the current VN week's quiz contest with default Top 1-2-3 rewards.
+     * Manually creates the current VN week's quiz contest using the oldest queued reward slot (201)
+     * or returns a pending_confirm preview slot when the reward queue is empty (202).
      *
-     * @returns Created weekly quiz event DTO
+     * @returns Created weekly quiz event or pending confirmation slot payload
      */
-    async createWeeklyEvent(): Promise<{ event: QuizEventDTO }> {
-        return httpClient.post<{ event: QuizEventDTO }>('/admin/quiz/events/create-weekly');
+    async createWeeklyEvent(): Promise<CreateWeeklyQuizEventResponse> {
+        return httpClient.post<CreateWeeklyQuizEventResponse>('/admin/quiz/events/create-weekly');
     },
 
     /**
