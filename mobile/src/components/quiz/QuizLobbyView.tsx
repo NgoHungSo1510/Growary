@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255, 255, 255, 0.2)',
         paddingHorizontal: 11, paddingVertical: 6, borderRadius: 16, maxWidth: '100%',
     },
-    statText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+    statText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', flexShrink: 1 },
     bonusPill: {
         marginTop: 10, backgroundColor: 'rgba(255, 247, 205, 0.22)', borderWidth: 1,
         borderColor: 'rgba(255, 247, 205, 0.45)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999,

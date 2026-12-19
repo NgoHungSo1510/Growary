@@ -73,13 +73,13 @@ class ApiService {
             headers: { 'Content-Type': 'application/json' },
         });
 
-        // Add auth token & RV-09 3-tier timeout (GET=35s, writes=5s/2.5s unless caller sets explicit timeout)
+        // Add auth token & RV-09 3-tier timeout (GET=35s, writes=5s/2.5s unless caller sets explicit timeout or AbortSignal)
         this.api.interceptors.request.use(
             async (config) => {
                 const method = (config.method || 'get').toLowerCase();
                 const isRead = method === 'get' || method === 'head';
                 const hasCustomTimeout = config.timeout !== undefined && config.timeout !== 35000;
-                if (!isRead && !hasCustomTimeout) {
+                if (!isRead && !config.signal && !hasCustomTimeout) {
                     config.timeout = isServerReachable() ? 5000 : 2500;
                 }
                 const token = await SecureStore.getItemAsync('authToken');
